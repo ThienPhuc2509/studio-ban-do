@@ -1,0 +1,3085 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Cầu Ông Lãnh 3D Neon Video Studio</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Google Fonts: Inter (hỗ trợ chuẩn dấu tiếng Việt) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <script>
+    if(window.tailwind) tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            studio: {
+              bg: '#06080d',
+              panel: '#0d111a',
+              card: '#141a26',
+              border: '#232e42',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    * { box-sizing: border-box; }
+    .timeline-ruler {display:flex;justify-content:space-between;color:#cbd5e1;font-size:11px;font-variant-numeric:tabular-nums}
+    .timeline-row {display:block;margin-top:8px}
+    .timeline-track {position:relative;height:24px;display:block;margin:3px 0}
+    .timeline-grid {position:absolute;inset:4px 7px;overflow:hidden;border:1px solid #475569;border-radius:4px;background:#0f172a repeating-linear-gradient(90deg,transparent 0 calc(25% - 1px),#475569 calc(25% - 1px) 25%)}
+    .timeline-visible,.timeline-enter,.timeline-playhead {position:absolute;top:0;bottom:0}
+    .timeline-visible {left:var(--start);right:0;background:var(--layer-color);opacity:.26}
+    .timeline-enter {left:var(--start);width:var(--enter);background:var(--layer-color);opacity:.72}
+    .timeline-playhead {left:var(--playhead,0%);width:2px;background:white;z-index:1}
+    .timeline-slider {appearance:none;position:absolute;inset:0;width:100%;height:100%;margin:0;background:transparent;cursor:ew-resize}
+    .timeline-slider::-webkit-slider-thumb {appearance:none;width:14px;height:20px;border:2px solid #f8fafc;border-radius:4px;background:var(--layer-color)}
+    .timeline-slider::-moz-range-thumb {width:10px;height:16px;border:2px solid #f8fafc;border-radius:4px;background:var(--layer-color)}
+    .timeline-slider:focus-visible {outline:2px solid #fff;outline-offset:2px}
+    body {
+      background-color: #06080d;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* Thanh cuộn tối giản */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0e16; }
+    ::-webkit-scrollbar-thumb { background: #263248; border-radius: 999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3b4e70; }
+
+    /* Khung sân khấu video giữ đúng tỷ lệ khung hình */
+    .stage-container {
+      position: relative;
+      border-radius: 18px;
+      overflow: hidden;
+      background: #030508;
+      box-shadow: 0 28px 70px -15px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(255, 255, 255, 0.08);
+      transition: width 0.25s ease, height 0.25s ease;
+    }
+
+    .stage-9-16 {
+      aspect-ratio: 9 / 16;
+      height: min(79vh, 750px);
+      width: auto;
+      max-width: 94vw;
+    }
+
+    .stage-16-9 {
+      aspect-ratio: 16 / 9;
+      width: min(94%, 1000px);
+      height: auto;
+      max-height: 76vh;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+    }
+
+    #map:active {
+      cursor: grabbing;
+    }
+
+    #map canvas {
+      width: 100% !important;
+      height: 100% !important;
+      display: block;
+    }
+
+    #compositeCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    @keyframes recPulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.3; transform: scale(0.8); }
+    }
+    .rec-dot {
+      animation: recPulse 1s infinite ease-in-out;
+    }
+
+    input[type="range"] {
+      accent-color: #ff5722;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col lg:flex-row lg:h-screen lg:overflow-hidden">
+
+  <!-- ==================== SIDEBAR ĐIỀU KHIỂN ==================== -->
+  <aside class="w-full lg:w-[410px] xl:w-[430px] bg-studio-panel border-b lg:border-b-0 lg:border-r border-studio-border flex flex-col lg:h-screen shrink-0 z-20">
+
+    <!-- Header -->
+    <div class="px-5 py-3.5 border-b border-studio-border bg-gradient-to-r from-[#121725] to-[#0c1019] flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 via-amber-500 to-red-600 flex items-center justify-center shadow-lg shadow-orange-500/25 shrink-0">
+          <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-xs font-extrabold tracking-wide text-white uppercase truncate">Studio Bản Đồ · Video</h1>
+          <p class="text-[11px] text-slate-400 truncate">WebGL 3D • 1080p • Audio SFX • Logo</p>
+        </div>
+      </div>
+      <span id="vertexBadge" class="text-[10px] font-semibold px-2.5 py-1 rounded-full bg-orange-500/15 text-orange-300 border border-orange-500/30 shrink-0">
+        30 đỉnh KML
+      </span>
+    </div>
+
+    <a href="./map-editor.html" class="mx-4 my-2 py-2 text-sm text-orange-200 underline">Trình vẽ chi tiết · GeoJSON</a>
+    <p id="editorTransferStatus" role="status" class="mx-4 text-xs text-slate-300"></p>
+    <!-- Khu vực cấu hình cuộn được -->
+    <div class="flex-1 overflow-y-auto p-4 space-y-3.5">
+      <section class="rounded-xl border border-slate-700 p-3 space-y-2">
+        <h2 class="text-sm font-bold">Vẽ trên bản đồ</h2>
+        <select id="drawMode" aria-label="Công cụ vẽ" class="w-full rounded bg-slate-800 px-2 py-2 text-sm">
+          <option value="pan">Di chuyển</option><option value="area">Khoanh vùng</option><option value="marker">Ghim địa điểm</option><option value="line">Tuyến OSRM</option>
+        </select>
+        <input id="drawName" maxlength="100" aria-label="Tên đối tượng" placeholder="Tên đối tượng" class="w-full rounded bg-slate-800 px-2 py-2 text-sm">
+        <button id="drawFinish" type="button" disabled class="rounded bg-slate-800 px-2 py-1 text-sm disabled:opacity-40">Hoàn tất</button>
+        <button id="drawUndo" type="button" disabled class="rounded bg-slate-800 px-2 py-1 text-sm disabled:opacity-40">Hoàn tác</button>
+        <p id="drawStatus" role="status" class="text-xs text-slate-300">Chọn công cụ rồi bấm lên bản đồ.</p>
+      </section>
+
+
+      <!-- Hộp cảnh báo / chẩn đoán lỗi -->
+      <div id="diagnosticBox" class="hidden rounded-xl p-3 border border-red-500/50 bg-red-950/60 text-red-200 text-xs space-y-1.5">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-red-300 flex items-center gap-1.5">
+            <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+            </svg>
+            Chẩn đoán xuất video
+          </span>
+          <button onclick="hideDiagnostic()" class="text-red-300 hover:text-white text-[11px] px-1.5 py-0.5 rounded bg-red-900/60">Đóng</button>
+        </div>
+        <p id="diagnosticText" class="leading-relaxed text-[11px] text-red-100"></p>
+      </div>
+
+      <!-- 1. Khung hình, Độ phân giải & Nền bản đồ -->
+      <section class="bg-studio-card border border-studio-border rounded-xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <span class="w-1.5 h-3.5 rounded-full bg-orange-500"></span>
+            Khung hình & Độ phân giải
+          </h2>
+          <span id="resLabel" class="text-[11px] font-mono text-orange-300 font-semibold">720 × 1280</span>
+        </div>
+
+        <!-- Tỷ lệ 9:16 & 16:9 -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnRatio916" onclick="setAspectRatio('9:16')" class="py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition bg-orange-500/15 border-orange-500 text-orange-200">
+            <span class="w-2.5 h-4 border-2 border-current rounded-[2px]"></span>
+            9:16 (Dọc)
+          </button>
+          <button id="btnRatio169" onclick="setAspectRatio('16:9')" class="py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+            <span class="w-4 h-2.5 border-2 border-current rounded-[2px]"></span>
+            16:9 (Ngang)
+          </button>
+        </div>
+
+        <!-- Chất lượng 720p & Full HD 1080p -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnQual720" onclick="setQuality('720p')" class="py-2 px-3 rounded-xl text-xs font-semibold border transition bg-orange-500/15 border-orange-500 text-orange-200">
+            HD 720p (Nhanh)
+          </button>
+          <button id="btnQual1080" onclick="setQuality('1080p')" class="py-2 px-3 rounded-xl text-xs font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+            Full HD 1080p
+          </button>
+        </div>
+
+        <label for="exportFps" class="block text-xs font-semibold text-slate-200">Tần số khung hình video</label>
+        <select id="exportFps" class="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm">
+          <option value="24">24 FPS</option><option value="30" selected>30 FPS</option><option value="60">60 FPS</option>
+        </select>
+
+        <!-- Chuyển nền bản đồ CORS-safe -->
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btnStyleEsri" onclick="setMapStyle('esri')" class="py-2 px-3 rounded-xl text-xs font-semibold border transition bg-orange-500/15 border-orange-500 text-orange-200">
+            Vệ tinh Esri
+          </button>
+          <button id="btnStyleDark" onclick="setMapStyle('dark')" class="py-2 px-3 rounded-xl text-xs font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+            Bản đồ tối
+          </button>
+        </div>
+      </section>
+
+      <!-- 2. Màu & Tùy chỉnh sâu Đường viền Neon -->
+      <section class="bg-studio-card border border-studio-border rounded-xl p-3.5 space-y-3">
+        <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+          <span class="w-1.5 h-3.5 rounded-full bg-orange-500"></span>
+          Neon ranh phường
+        </h2>
+
+        <div class="grid grid-cols-5 gap-1.5">
+          <button onclick="setNeonColor('orange')" id="neon-orange" class="neon-btn py-2 px-1 rounded-xl border flex flex-col items-center gap-1.5 bg-orange-500/15 border-orange-500 text-white transition">
+            <span class="w-4 h-4 rounded-full bg-[#ff5722] shadow-[0_0_10px_#ff5722]"></span>
+            <span class="text-[10px] font-semibold">Cam KML</span>
+          </button>
+          <button onclick="setNeonColor('blue')" id="neon-blue" class="neon-btn py-2 px-1 rounded-xl border flex flex-col items-center gap-1.5 bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800 transition">
+            <span class="w-4 h-4 rounded-full bg-[#349cfe] shadow-[0_0_10px_#349cfe]"></span>
+            <span class="text-[10px] font-semibold">Xanh</span>
+          </button>
+          <button onclick="setNeonColor('cyan')" id="neon-cyan" class="neon-btn py-2 px-1 rounded-xl border flex flex-col items-center gap-1.5 bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800 transition">
+            <span class="w-4 h-4 rounded-full bg-[#00f0ff] shadow-[0_0_10px_#00f0ff]"></span>
+            <span class="text-[10px] font-semibold">Cyan</span>
+          </button>
+          <button onclick="setNeonColor('gold')" id="neon-gold" class="neon-btn py-2 px-1 rounded-xl border flex flex-col items-center gap-1.5 bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800 transition">
+            <span class="w-4 h-4 rounded-full bg-[#fbbf24] shadow-[0_0_10px_#fbbf24]"></span>
+            <span class="text-[10px] font-semibold">Gold</span>
+          </button>
+          <button onclick="setNeonColor('pink')" id="neon-pink" class="neon-btn py-2 px-1 rounded-xl border flex flex-col items-center gap-1.5 bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800 transition">
+            <span class="w-4 h-4 rounded-full bg-[#ff2a85] shadow-[0_0_10px_#ff2a85]"></span>
+            <span class="text-[10px] font-semibold">Hồng</span>
+          </button>
+        </div>
+        <label for="neonFrequency" class="block text-xs font-semibold text-slate-200">Nhịp sáng viền neon</label>
+        <select id="neonFrequency" class="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm">
+          <option value="0">Sáng liên tục</option>
+          <option value="0.5">Chậm · 0,5 Hz</option>
+          <option value="1">Vừa · 1 Hz</option>
+          <option value="2">Nhanh · 2 Hz</option>
+        </select>
+
+        <!-- Sliders tùy chỉnh sâu cho Neon -->
+        <div class="space-y-2 pt-1">
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Độ dày nét viền</span>
+              <span id="widthVal" class="font-mono text-orange-300 font-semibold">1.0×</span>
+            </div>
+            <input id="widthSlider" type="range" min="0.5" max="2.2" step="0.1" value="1.0" class="w-full h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Độ tỏa sáng (Glow)</span>
+              <span id="glowVal" class="font-mono text-orange-300 font-semibold">100%</span>
+            </div>
+            <input id="glowSlider" type="range" min="0" max="200" step="10" value="100" class="w-full h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Độ đậm màu tô bên trong</span>
+              <span id="fillVal" class="font-mono text-orange-300 font-semibold">18%</span>
+            </div>
+            <input id="fillSlider" type="range" min="0" max="50" step="2" value="18" class="w-full h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Tiêu đề & Vị trí hiển thị -->
+      <section class="bg-studio-card border border-studio-border rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <span class="w-1.5 h-3.5 rounded-full bg-orange-500"></span>
+            Tiêu đề & Thẻ thông tin
+          </h2>
+          <input id="toggleTitle" type="checkbox" checked class="w-4 h-4 accent-orange-500 rounded cursor-pointer" title="Bật/tắt tiêu đề" />
+        </div>
+
+        <div id="titleInputsBox" class="space-y-2 transition">
+          <div>
+            <label for="titleInput" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Tiêu đề chính</label>
+            <input id="titleInput" type="text" value="" placeholder="Nhập tiêu đề video..."
+              class="w-full px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-700 focus:border-orange-500 focus:outline-none text-xs text-white placeholder-slate-500 transition" />
+          </div>
+          <div>
+            <label for="subtitleInput" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Phụ đề / Ghi chú (tùy chọn)</label>
+            <input id="subtitleInput" type="text" value="" placeholder="Để trống nếu muốn ẩn phụ đề"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950/90 border border-slate-700 focus:border-orange-500 focus:outline-none text-xs text-slate-200 placeholder-slate-500 transition" />
+          </div>
+
+          <!-- Vị trí tiêu đề -->
+          <div>
+            <span class="block text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Vị trí tiêu đề</span>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button onclick="setTitlePos('top')" id="tpos-top" class="tpos-btn py-1.5 rounded-lg text-[11px] font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">Trên cùng</button>
+              <button onclick="setTitlePos('center')" id="tpos-center" class="tpos-btn py-1.5 rounded-lg text-[11px] font-semibold border transition bg-orange-500/15 border-orange-500 text-orange-200">Chính giữa</button>
+              <button onclick="setTitlePos('bottom')" id="tpos-bottom" class="tpos-btn py-1.5 rounded-lg text-[11px] font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">Dưới cùng</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Logo / Watermark -->
+      <section class="bg-studio-card border border-studio-border rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <span class="w-1.5 h-3.5 rounded-full bg-orange-500"></span>
+            Logo / Watermark
+          </h2>
+          <button id="btnRemoveLogo" onclick="removeLogo()" class="hidden text-[10px] font-semibold text-red-400 hover:text-red-300">
+            Xóa logo
+          </button>
+        </div>
+
+        <input id="logoFileInput" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" />
+        <button onclick="document.getElementById('logoFileInput').click()" class="w-full py-2 px-3 rounded-xl text-xs font-semibold border border-dashed border-slate-600 bg-slate-900/60 hover:bg-slate-800/80 hover:border-orange-400/60 text-slate-200 flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+          </svg>
+          <span id="logoBtnText">Tải ảnh Logo (PNG/JPG)</span>
+        </button>
+
+        <div id="logoControls" class="hidden space-y-2 pt-1">
+          <div class="grid grid-cols-4 gap-1">
+            <button onclick="setLogoPos('tl')" id="lpos-tl" class="lpos-btn py-1.5 rounded-lg text-[10px] font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300">Trên-Trái</button>
+            <button onclick="setLogoPos('tr')" id="lpos-tr" class="lpos-btn py-1.5 rounded-lg text-[10px] font-semibold border transition bg-orange-500/15 border-orange-500 text-orange-200">Trên-Phải</button>
+            <button onclick="setLogoPos('bl')" id="lpos-bl" class="lpos-btn py-1.5 rounded-lg text-[10px] font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300">Dưới-Trái</button>
+            <button onclick="setLogoPos('br')" id="lpos-br" class="lpos-btn py-1.5 rounded-lg text-[10px] font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300">Dưới-Phải</button>
+          </div>
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Kích thước Logo</span>
+              <span id="logoSizeVal" class="font-mono text-orange-300 font-semibold">14%</span>
+            </div>
+            <input id="logoSizeSlider" type="range" min="6" max="30" value="14" class="w-full h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Âm thanh (SFX tự động & Nhạc nền MP3) -->
+      <section class="bg-studio-card border border-studio-border rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <span class="w-1.5 h-3.5 rounded-full bg-orange-500"></span>
+            Âm thanh & Nhạc nền
+          </h2>
+          <button id="btnRemoveAudio" onclick="removeAudio()" class="hidden text-[10px] font-semibold text-red-400 hover:text-red-300">
+            Xóa nhạc
+          </button>
+        </div>
+
+        <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer hover:border-slate-600 transition">
+          <div>
+            <span class="text-xs font-medium text-slate-200 block">SFX tự động (Whoosh + Boom)</span>
+            <span class="text-[10px] text-slate-400">Trộn trực tiếp vào file video khi xuất</span>
+          </div>
+          <input id="toggleSfx" type="checkbox" checked class="w-4 h-4 accent-orange-500 rounded cursor-pointer" />
+        </label>
+
+        <input id="audioFileInput" type="file" accept="audio/*" class="hidden" />
+        <button onclick="document.getElementById('audioFileInput').click()" class="w-full py-2 px-3 rounded-xl text-xs font-semibold border border-dashed border-slate-600 bg-slate-900/60 hover:bg-slate-800/80 hover:border-orange-400/60 text-slate-200 flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
+          </svg>
+          <span id="audioBtnText" class="truncate">Tải nhạc nền (MP3/WAV)</span>
+        </button>
+
+        <div id="audioVolBox" class="hidden pt-1">
+          <div class="flex justify-between text-[11px] mb-1">
+            <span class="text-slate-300">Âm lượng nhạc nền</span>
+            <span id="audioVolVal" class="font-mono text-orange-300 font-semibold">70%</span>
+          </div>
+          <input id="audioVolSlider" type="range" min="10" max="100" value="70" class="w-full h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+        </div>
+      </section>
+
+      <!-- 6. Thời lượng, Góc nghiêng 3D & Lớp KML phụ -->
+      <section class="bg-studio-card border border-studio-border rounded-xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-[11px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
+            <span class="w-1.5 h-3.5 rounded-full bg-orange-500"></span>
+            Camera 3D & Lớp KML phụ
+          </h2>
+          <button id="btnResetKml" onclick="resetDefaultKML()" class="hidden text-[10px] font-semibold text-slate-400 hover:text-orange-300">
+            Khôi phục KML
+          </button>
+        </div>
+
+        <!-- Chọn thời lượng -->
+        <div class="grid grid-cols-3 gap-1.5">
+          <button onclick="setDuration(8)" id="dur-8" class="dur-btn py-2 rounded-lg text-[11px] font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+            8 giây
+          </button>
+          <button onclick="setDuration(12)" id="dur-12" class="dur-btn py-2 rounded-lg text-[11px] font-semibold border transition bg-orange-500/15 border-orange-500 text-orange-200">
+            12 giây
+          </button>
+          <button onclick="setDuration(18)" id="dur-18" class="dur-btn py-2 rounded-lg text-[11px] font-semibold border transition bg-slate-900/70 border-slate-700 text-slate-300 hover:bg-slate-800">
+            18 giây
+          </button>
+        </div>
+
+        <label for="customDuration" class="block text-xs font-semibold text-slate-200">Thời lượng tùy chỉnh (giây)</label>
+        <input id="customDuration" type="number" min="1" max="120" step="1" value="12" required
+          class="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm" aria-describedby="durationHelp">
+        <p id="durationHelp" class="text-xs text-slate-400">Nhập từ 1 đến 120 giây. Giữ tab mở trong lúc xuất video.</p>
+
+        <details open class="rounded-xl border border-slate-700 p-3">
+          <summary class="cursor-pointer text-sm font-semibold">Thứ tự xuất hiện trong video</summary>
+          <p class="mt-2 text-xs text-slate-400">Kéo đầu thanh để đổi thời điểm xuất hiện. Đoạn đậm là lúc hiệu ứng bắt đầu, đoạn nhạt là lúc lớp đã hiện.</p>
+          <div id="layerTimeline" class="mt-3"><div id="layerRuler" class="timeline-ruler" aria-hidden="true"></div></div>
+          <button id="resetLayerTimeline" type="button" class="mt-2 text-xs text-orange-200 underline">Khôi phục thứ tự mặc định</button>
+        </details>
+
+        <!-- Sliders -->
+        <div class="space-y-2">
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Góc nghiêng 3D (Pitch)</span>
+              <span id="pitchVal" class="font-mono text-orange-300 font-semibold">45°</span>
+            </div>
+            <input id="pitchSlider" type="range" min="0" max="60" value="45" class="w-full h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+          </div>
+
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-300">Độ tối nền bản đồ</span>
+              <span id="darkenVal" class="font-mono text-orange-300 font-semibold">35%</span>
+            </div>
+            <input id="darkenSlider" type="range" min="0" max="80" value="35" class="w-full h-1.5 bg-slate-700 rounded-lg cursor-pointer" />
+          </div>
+        </div>
+
+        <section class="space-y-2 rounded-xl border border-slate-700 p-3" aria-labelledby="cameraKeyframeHeading">
+          <h3 id="cameraKeyframeHeading" class="text-xs font-semibold">Đặt góc quay trước</h3>
+          <label class="block text-xs">Zoom hiện tại <output id="cameraZoomValue"></output>
+            <input id="cameraZoom" type="range" min="12.2" max="17.2" step="0.05" class="block w-full accent-orange-500">
+          </label>
+          <label for="savedCameraMode" class="block text-xs">Chuyển động camera</label>
+          <select id="savedCameraMode" class="w-full rounded bg-slate-800 p-2 text-xs">
+            <option value="keyframes">Chuyển từ góc đầu đến góc cuối</option>
+            <option value="orbit">Tự xoay 3D Orbit quanh góc đầu</option>
+          </select>
+          <label id="savedOrbitSweepRow" class="hidden text-xs">Góc xoay
+            <select id="savedOrbitSweep" class="block w-full rounded bg-slate-800 p-2 text-xs">
+              <option value="45">45°</option><option value="90" selected>90°</option><option value="180">180°</option><option value="360">360°</option>
+              <option value="-45">45° chiều ngược</option><option value="-90">90° chiều ngược</option><option value="-180">180° chiều ngược</option><option value="-360">360° chiều ngược</option>
+            </select>
+          </label>
+          <label id="savedOrbitZoomRow" class="hidden text-xs">Thay đổi zoom khi xoay <output id="savedOrbitZoomValue">Giữ nguyên</output>
+            <input id="savedOrbitZoom" type="range" min="-3" max="3" step="0.1" value="0" class="block w-full accent-orange-500">
+          </label>
+          <p class="text-xs text-slate-400">Kéo, xoay hoặc zoom bản đồ đến góc muốn dùng rồi lưu.</p>
+          <div class="grid grid-cols-2 gap-2 text-xs">
+            <button id="saveCameraStart" type="button" class="rounded bg-slate-800 p-2">Lưu góc đầu</button>
+            <button id="saveCameraEnd" type="button" class="rounded bg-slate-800 p-2">Lưu góc cuối</button>
+            <button id="viewCameraStart" type="button" disabled class="rounded bg-slate-800 p-2 disabled:opacity-40">Về góc đầu</button>
+            <button id="viewCameraEnd" type="button" disabled class="rounded bg-slate-800 p-2 disabled:opacity-40">Về góc cuối</button>
+          </div>
+          <p id="cameraKeyframeStatus" class="text-xs text-slate-300" role="status">Chưa lưu góc quay.</p>
+          <button id="clearCameraKeyframes" type="button" class="text-xs text-orange-200 underline">Xóa góc đã lưu</button>
+        </section>
+
+        <!-- Toggles -->
+        <div class="space-y-1.5">
+          <label class="flex items-center justify-between gap-2 rounded-xl border border-slate-700 px-3 py-2 text-xs">
+            <span>Tự điều khiển camera khi quay</span>
+            <input id="manualRecordingCamera" type="checkbox" class="h-4 w-4 accent-orange-500">
+          </label>
+          <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer hover:border-slate-600 transition">
+            <span class="text-xs font-medium text-slate-200">Tự động xoay 3D Orbit</span>
+            <input id="toggleOrbit" type="checkbox" checked class="w-4 h-4 accent-orange-500 rounded cursor-pointer" />
+          </label>
+
+          <label class="flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer hover:border-slate-600 transition">
+            <span class="text-xs font-medium text-slate-200">Hiện 8 Trụ sở cơ quan (KML)</span>
+            <input id="toggleOffices" type="checkbox" class="w-4 h-4 accent-orange-500 rounded cursor-pointer" />
+          </label>
+
+          <label id="subPolyToggleRow" class="hidden flex items-center justify-between bg-slate-900/70 border border-slate-700/80 rounded-xl px-3 py-2 cursor-pointer hover:border-slate-600 transition">
+            <span id="subPolyLabel" class="text-xs font-medium text-slate-200">Hiện lớp khu phố phụ (KML)</span>
+            <input id="toggleSubPolys" type="checkbox" checked class="w-4 h-4 accent-orange-500 rounded cursor-pointer" />
+          </label>
+        </div>
+
+        <section class="space-y-2 rounded-xl border border-slate-700 p-3" aria-labelledby="wardNeonHeading">
+          <h3 id="wardNeonHeading" class="text-xs font-bold text-slate-100">Neon khu phố</h3>
+          <p id="neighborhoodDataStatus" class="text-xs text-slate-300" role="status">Chưa có ranh khu phố. Chọn Nhập KML bên dưới để nạp dữ liệu.</p>
+          <label class="flex items-center justify-between text-xs">Màu viền <input id="neighborhoodColor" type="color" value="#00d9e8" class="h-7 w-12"></label>
+          <label class="block text-xs">Độ dày nét <input id="neighborhoodWidth" type="range" min="0.5" max="6" step="0.5" value="1.5" class="block w-full"></label>
+          <label class="block text-xs">Độ phát sáng <input id="neighborhoodGlow" type="range" min="0" max="20" value="5" class="block w-full"></label>
+          <label class="block text-xs">Độ đậm màu tô <input id="neighborhoodFill" type="range" min="0" max="50" value="32" class="block w-full"></label>
+          <details class="rounded-lg border border-slate-700 p-2">
+            <summary class="cursor-pointer text-xs font-semibold">Màu riêng từng khu phố</summary>
+            <div id="neighborhoodPalette" class="mt-2 grid grid-cols-3 gap-2"></div>
+            <button id="resetNeighborhoodPalette" type="button" class="mt-2 text-xs text-orange-200 underline">Dùng màu chung cho tất cả</button>
+            <button id="restoreNeighborhoodPalette" type="button" class="mt-2 block text-xs text-orange-200 underline">Khôi phục màu mặc định</button>
+          </details>
+          <label for="neighborhoodNames" class="block text-xs">Tên khu phố</label>
+          <select id="neighborhoodNames" class="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm">
+            <option value="off">Ẩn tên</option><option value="full" selected>Hiện tên đầy đủ</option><option value="short">Viết tắt · KP 1, KP 2…</option>
+          </select>
+          <label for="nameSize" class="block text-xs">Cỡ chữ tên khu phố · <output id="nameSizeValue" for="nameSize">22 px</output></label>
+          <input id="nameSize" type="range" min="10" max="48" step="1" value="22" class="block w-full accent-orange-500">
+          <label class="flex items-center gap-2 text-xs"><input id="showHouseholdCounts" type="checkbox"> Hiện số hộ</label>
+          <details class="rounded-lg border border-slate-700 p-2">
+            <summary class="cursor-pointer text-xs font-semibold">Nhập số hộ từng khu phố</summary>
+            <div id="householdCounts" class="mt-2 grid grid-cols-3 gap-2"></div>
+          </details>
+          <label for="neighborhoodFrequency" class="block text-xs">Nhịp sáng khu phố</label>
+          <select id="neighborhoodFrequency" class="w-full rounded-lg bg-slate-800 px-2 py-2 text-sm">
+            <option value="0">Sáng liên tục</option><option value="0.5">Chậm · 0,5 Hz</option><option value="1">Vừa · 1 Hz</option><option value="2">Nhanh · 2 Hz</option>
+          </select>
+        </section>
+
+        <input id="kmlFileInput" type="file" accept=".kml,application/vnd.google-earth.kml+xml,text/xml" class="hidden" />
+        <button onclick="document.getElementById('kmlFileInput').click()" class="w-full py-2 px-3 rounded-xl text-xs font-semibold border border-dashed border-slate-600 bg-slate-900/60 hover:bg-slate-800/80 hover:border-orange-400/60 text-slate-200 flex items-center justify-center gap-2 transition">
+          <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          Nhập file KML (hỗ trợ 18 khu phố)
+        </button>
+      </section>
+
+      <!-- 7. Thanh tiến trình & Nút hành động chính -->
+      <section class="bg-studio-card border border-studio-border rounded-xl p-3.5 space-y-3">
+        <div class="space-y-1.5">
+          <div class="flex justify-between text-[11px] font-mono">
+            <span id="phaseLabel" class="text-slate-400 truncate pr-2">Sẵn sàng quay video</span>
+            <span id="timeLabel" class="text-orange-300 shrink-0">00:00 / 00:12</span>
+          </div>
+          <div class="w-full h-2 bg-slate-900 rounded-full overflow-hidden border border-slate-700/80">
+            <div id="progressBar" class="h-full w-0 bg-gradient-to-r from-orange-500 via-amber-400 to-yellow-300 transition-all duration-75"></div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button id="btnPreview" onclick="togglePreview()" class="py-3 px-3 rounded-xl text-xs font-bold flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white transition">
+            <svg class="w-4 h-4 text-orange-400" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M8 5v14l11-7z"/>
+            </svg>
+            <span id="textPreview">Xem trước</span>
+          </button>
+
+          <button id="btnRecord" onclick="startVideoExport()" class="py-3 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-2 bg-gradient-to-r from-orange-500 via-amber-500 to-orange-600 hover:brightness-110 text-slate-950 shadow-lg shadow-orange-500/25 transition">
+            <span class="w-2.5 h-2.5 rounded-full bg-red-600 ring-2 ring-white/75"></span>
+            <span id="textRecord">Quay & Xuất Video</span>
+          </button>
+        </div>
+
+        <button id="btnReopenResult" onclick="openResultModal()" class="hidden w-full py-2 px-3 rounded-xl text-xs font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-300 transition">
+          Mở lại video vừa xuất
+        </button>
+      </section>
+    </div>
+  </aside>
+
+  <!-- ==================== SÂN KHẤU VIDEO 3D ==================== -->
+  <main class="flex-1 bg-[#04060b] relative flex flex-col items-center justify-center p-4 lg:p-6 min-h-[72vh] lg:min-h-0 overflow-hidden">
+
+    <!-- Thanh trạng thái trên sân khấu -->
+    <div class="w-full max-w-4xl flex flex-wrap items-center justify-between gap-2 mb-3 px-1">
+      <div class="flex items-center gap-2">
+        <span class="px-3 py-1 rounded-full bg-slate-900 border border-slate-700/80 text-slate-300 text-[11px] font-medium">
+          Phường Cầu Ông Lãnh
+        </span>
+      </div>
+      <button onclick="resetCameraView()" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-[11px] font-medium text-slate-200 transition">
+        Căn giữa bản đồ
+      </button>
+    </div>
+
+    <!-- Khung Video (WebGL1 3D + Composite Canvas 2D + Recording Overlay) -->
+    <div id="stageContainer" class="stage-container stage-9-16">
+      <div id="map"></div>
+      <canvas id="compositeCanvas" width="720" height="1280"></canvas>
+
+      <!-- Lớp phủ tiến trình quay Real-time -->
+      <div id="recordingOverlay" class="hidden absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-slate-950/85 backdrop-blur-md border border-red-500/60 shadow-2xl">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-2.5 h-2.5 rounded-full bg-red-500 rec-dot shrink-0"></span>
+          <div class="min-w-0">
+            <div class="text-[11px] font-extrabold text-red-300 tracking-wide">
+              REC • <span id="overlayPercent">0%</span>
+            </div>
+            <div id="manualCameraHint" class="hidden text-[10px] text-slate-200">Camera thủ công · Kéo, xoay hoặc zoom</div>
+            <div id="overlayTime" class="text-[10px] font-mono text-slate-300">0.0s / 12.0s</div>
+          </div>
+        </div>
+        <button onclick="cancelRecording()" class="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/35 border border-red-500/50 text-red-200 text-[11px] font-bold transition shrink-0">
+          Hủy quay
+        </button>
+      </div>
+    </div>
+
+    <p class="mt-3 text-[11px] text-slate-500 text-center">
+      Kéo thả để di chuyển • Cuộn chuột để phóng to/thu nhỏ • Giữ chuột phải (hoặc Shift+Kéo) để xoay 3D.
+    </p>
+  </main>
+
+  <!-- ==================== MODAL KẾT QUẢ XUẤT VIDEO ==================== -->
+  <div id="resultModal" class="hidden fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-studio-panel border border-studio-border rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+
+      <!-- Header Modal -->
+      <div class="px-5 py-4 border-b border-studio-border bg-gradient-to-r from-emerald-950/60 to-studio-panel flex items-center justify-between">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-full bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-white">Video đã xuất thành công!</h3>
+            <p id="resultMetaText" class="text-[11px] text-emerald-300 font-mono">WebM • 720×1280 • 0.00 MB</p>
+          </div>
+        </div>
+        <button onclick="closeResultModal()" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Trình phát video kết quả -->
+      <div class="p-5 overflow-y-auto space-y-4">
+        <div class="rounded-xl overflow-hidden bg-black border border-slate-700/80 flex items-center justify-center">
+          <video id="resultVideoPlayer" controls autoplay loop playsinline class="w-full max-h-[48vh] object-contain"></video>
+        </div>
+
+        <!-- Nút tải về thủ công & Mở ở tab mới -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <a id="manualDownloadBtn" href="#" download="phuong-cau-ong-lanh-neon.webm"
+            class="py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-400 to-teal-500 hover:brightness-110 text-slate-950 font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            Tải Video về máy
+          </a>
+
+          <button onclick="openVideoInNewTab()"
+            class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-xs flex items-center justify-center gap-2 transition">
+            <svg class="w-4 h-4 text-orange-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+            </svg>
+            Mở ở tab mới
+          </button>
+        </div>
+
+        <p class="text-[11px] text-slate-400 text-center leading-relaxed">
+          Mẹo: Nếu trình duyệt chặn tải trực tiếp trong khung nhúng, hãy bấm <strong>Mở ở tab mới</strong> rồi nhấp chuột phải vào video chọn <em>Lưu video thành... (Save Video As)</em>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast thông báo -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. DỮ LIỆU KML CHÍNH XÁC PHƯỜNG CẦU ÔNG LÃNH (30 ĐỈNH + 8 TRỤ SỞ CƠ QUAN)
+    // =========================================================================
+    const WARD_COORDS = [
+      [106.6925431,10.7647774],[106.6924163,10.7648597],[106.6908554,10.7642563],
+      [106.6906506,10.7646865],[106.6902054,10.7653768],[106.6895778,10.7662252],
+      [106.6881998,10.7667773],[106.6868701,10.7673767],[106.6863101,10.7676416],
+      [106.6857113,10.7678906],[106.6854186,10.7680269],[106.6851662,10.768187],
+      [106.6845439,10.7684222],[106.6820892,10.7658563],[106.6817975,10.765306],
+      [106.6825718,10.7633848],[106.6843878,10.7587049],[106.6848585,10.7574658],
+      [106.6853936,10.7562793],[106.6860749,10.755247],[106.6868152,10.7542411],
+      [106.6915572,10.7583518],[106.6933704,10.7595033],[106.6951997,10.7606232],
+      [106.6977317,10.7638116],[106.6971949,10.7648575],[106.6966044,10.7658771],
+      [106.6953778,10.7679849],[106.6938304,10.7662638],[106.6925431,10.7647774]
+    ];
+
+    const OFFICE_POINTS = [
+      { name: 'UBND Phường', lng: 106.688279, lat: 10.7623713 },
+      { name: 'Đảng ủy Phường', lng: 106.6916872, lat: 10.7618687 },
+      { name: 'Công an Phường', lng: 106.696493, lat: 10.762392 },
+      { name: 'Ban CHQS Phường', lng: 106.688044, lat: 10.765672 },
+      { name: 'Phòng VH - XH', lng: 106.6919172, lat: 10.759625 },
+      { name: 'Phòng KT - Đô thị', lng: 106.686938, lat: 10.754495 },
+      { name: 'TT Chính trị', lng: 106.6870248, lat: 10.7631659 },
+      { name: 'TT Dịch vụ công', lng: 106.6956152, lat: 10.7637266 },
+    ];
+
+    // 5 Bảng màu Neon phát sáng đa lớp
+    const NEON_PRESETS = {
+      orange: { hex: '#ff5722', rgb: [255, 87, 34],  soft: '#ffab91' },
+      blue:   { hex: '#349cfe', rgb: [52, 156, 254], soft: '#bae6fd' },
+      cyan:   { hex: '#00f0ff', rgb: [0, 240, 255],  soft: '#a5f3fc' },
+      gold:   { hex: '#fbbf24', rgb: [251, 191, 36], soft: '#fef08a' },
+      pink:   { hex: '#ff2a85', rgb: [255, 42, 133], soft: '#fbcfe8' },
+    };
+
+    // Cấu hình nguồn ảnh bản đồ chuẩn CORS
+    const MAP_STYLES = {
+      esri: {
+        url: (z, x, y) => `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+        tint: [0.86, 0.86, 0.86]
+      },
+      dark: {
+        url: (z, x, y) => `https://a.basemaps.cartocdn.com/dark_all/${z}/${x}/${y}@2x.png`,
+        tint: [1.0, 1.0, 1.0]
+      }
+    };
+
+    const REF_ZOOM = 16;
+
+    // =========================================================================
+    // 2. TRẠNG THÁI ỨNG DỤNG
+    // =========================================================================
+    const state = {
+      aspectRatio: '9:16',      // '9:16' | '16:9'
+      quality: '720p',          // '720p' | '1080p'
+      mapStyle: 'esri',         // 'esri' | 'dark'
+      neonKey: 'orange',
+      borderWidthScale: 1.0,    // 0.5 - 2.2
+      neonFrequency: 0,
+      glowIntensity: 1.0,       // 0 - 2.0
+      fillOpacity: 0.18,        // 0 - 0.5
+      duration: 12,             // giây
+      targetPitch: 45,
+      darken: 0.35,
+      showTitle: true,
+      titleText: '',
+      subtitleText: '',
+      titlePos: 'center',       // 'top' | 'center' | 'bottom'
+      enableOrbit: true,
+      showOffices: false,
+      showSubPolys: true,
+      coords: WARD_COORDS.slice(),
+      neighborhoodNames: [],
+      neighborhoodColors: {},
+      kmlNeighborhoodColors: {},
+      useCommonNeighborhoodColor: false,
+      showHouseholdCounts: false,
+      householdCounts: {},
+      kmlHouseholdCounts: {},
+      neighborhoodStyle: {color:"#00d9e8",width:1.5,glow:5,fill:32,frequency:0,names:"full",nameSize:22},
+      subPolygons: [],          // Chứa 18 khu phố nếu người dùng nhập KML đầy đủ
+      center: [106.6897, 10.7618],
+
+      // Logo / Watermark
+      logoImg: null,
+      logoPos: 'tr',            // 'tl' | 'tr' | 'bl' | 'br'
+      logoSizePct: 14,          // % chiều rộng nhỏ nhất
+
+      // Âm thanh
+      enableSfx: true,
+      bgAudioBuffer: null,
+      bgAudioName: '',
+      bgAudioVolume: 0.7,
+
+      // Trạng thái phát / quay
+      isPlaying: false,
+      isRecording: false,
+      recordCameraManually: false,
+      progress: 0,              // 0..1
+      startTime: 0,
+      sfxFiredWhoosh: false,
+      sfxFiredBoom: false,
+      lastVideoUrl: null,
+      lastVideoExt: 'webm',
+    };
+
+    // Trạng thái Camera 3D WebGL thuần
+    let editorProject = null;
+    let projectZoom = null;
+    const camState = {
+      center: [106.6897, 10.7618],
+      zoom: 15.85,
+      pitch: 45,
+      bearing: -15
+    };
+
+    let glCanvas = null;
+    let gl = null;
+    let glProgram = null;
+    let glLoc = null;
+    let glFallbackTex = null;
+    let glTiles = [];
+    let mvpMatrix = new Float32Array(16);
+    let originTile = { x: 0, y: 0 };
+    let currentLoadToken = 0;
+
+    // MediaRecorder & Web Audio
+    let mediaRecorder = null;
+    let recordedChunks = [];
+    let recordingAborted = false;
+    let audioCtx = null;
+    let activeAudioDest = null;
+    let activeBgSource = null;
+
+    const compositeCanvas = document.getElementById('compositeCanvas');
+    const ctx = compositeCanvas.getContext('2d');
+
+    // =========================================================================
+    // 3. HÀM TOÁN HỌC & CHUYỂN ĐỔI TỌA ĐỘ MERCATOR
+    // =========================================================================
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+    function lerp(a, b, t) { return a + (b - a) * t; }
+    function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+    function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
+
+    function lngLatToTile(lng, lat, z) {
+      const n = Math.pow(2, z);
+      const x = ((lng + 180) / 360) * n;
+      const latRad = (lat * Math.PI) / 180;
+      const y = ((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2) * n;
+      return { x, y };
+    }
+
+    function tileToLngLat(x, y, z) {
+      const n = Math.pow(2, z);
+      const lng = (x / n) * 360 - 180;
+      const latRad = Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / n)));
+      const lat = (latRad * 180) / Math.PI;
+      return [lng, lat];
+    }
+
+    function lngLatToWorld(lng, lat) {
+      const t = lngLatToTile(lng, lat, REF_ZOOM);
+      return { x: t.x - originTile.x, z: t.y - originTile.y };
+    }
+
+    function computeCenter(coords) {
+      if (!coords || !coords.length) return [106.6897, 10.7618];
+      let minLng = Infinity, maxLng = -Infinity, minLat = Infinity, maxLat = -Infinity;
+      for (const [lng, lat] of coords) {
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      }
+      return [(minLng + maxLng) / 2, (minLat + maxLat) / 2];
+    }
+
+    function getTargetResolution() {
+      const isPortrait = state.aspectRatio === '9:16';
+      if (state.quality === '1080p') {
+        return isPortrait ? { w: 1080, h: 1920 } : { w: 1920, h: 1080 };
+      }
+      return isPortrait ? { w: 720, h: 1280 } : { w: 1280, h: 720 };
+    }
+
+    // =========================================================================
+    // 4. BỘ DỰNG BẢN ĐỒ 3D WEBGL THUẦN (KHÔNG PHỤ THUỘC CDN NGOÀI)
+    // =========================================================================
+    function mat4Perspective(fovRad, aspect, near, far) {
+      const f = 1.0 / Math.tan(fovRad / 2);
+      const nf = 1 / (near - far);
+      const out = new Float32Array(16);
+      out[0] = f / aspect;
+      out[5] = f;
+      out[10] = (far + near) * nf;
+      out[11] = -1;
+      out[14] = 2 * far * near * nf;
+      return out;
+    }
+
+    function mat4LookAt(eye, center, up) {
+      let zx = eye[0] - center[0];
+      let zy = eye[1] - center[1];
+      let zz = eye[2] - center[2];
+      let len = Math.hypot(zx, zy, zz) || 1;
+      zx /= len; zy /= len; zz /= len;
+
+      let xx = up[1] * zz - up[2] * zy;
+      let xy = up[2] * zx - up[0] * zz;
+      let xz = up[0] * zy - up[1] * zx;
+      len = Math.hypot(xx, xy, xz) || 1;
+      xx /= len; xy /= len; xz /= len;
+
+      const yx = zy * xz - zz * xy;
+      const yy = zz * xx - zx * xz;
+      const yz = zx * xy - zy * xx;
+
+      const out = new Float32Array(16);
+      out[0] = xx; out[1] = yx; out[2] = zx; out[3] = 0;
+      out[4] = xy; out[5] = yy; out[6] = zy; out[7] = 0;
+      out[8] = xz; out[9] = yz; out[10] = zz; out[11] = 0;
+      out[12] = -(xx * eye[0] + xy * eye[1] + xz * eye[2]);
+      out[13] = -(yx * eye[0] + yy * eye[1] + yz * eye[2]);
+      out[14] = -(zx * eye[0] + zy * eye[1] + zz * eye[2]);
+      out[15] = 1;
+      return out;
+    }
+
+    function mat4Multiply(a, b) {
+      const out = new Float32Array(16);
+      for (let col = 0; col < 4; col++) {
+        for (let row = 0; row < 4; row++) {
+          out[col * 4 + row] =
+            a[0 * 4 + row] * b[col * 4 + 0] +
+            a[1 * 4 + row] * b[col * 4 + 1] +
+            a[2 * 4 + row] * b[col * 4 + 2] +
+            a[3 * 4 + row] * b[col * 4 + 3];
+        }
+      }
+      return out;
+    }
+
+    function createGLShader(type, source) {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, source);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+        const info = gl.getShaderInfoLog(sh);
+        gl.deleteShader(sh);
+        throw new Error('Lỗi biên dịch Shader: ' + info);
+      }
+      return sh;
+    }
+
+    function createGLTextureFromSource(source) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+      return tex;
+    }
+
+    function createFallbackTileTexture() {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const g = c.getContext('2d');
+      g.fillStyle = '#090e18';
+      g.fillRect(0, 0, 128, 128);
+      g.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+      g.lineWidth = 1;
+      g.strokeRect(0.5, 0.5, 127, 127);
+      return createGLTextureFromSource(c);
+    }
+
+    function clearTileGroup() {
+      if (!gl) return;
+      for (const tile of glTiles) {
+        if (tile.buffer) gl.deleteBuffer(tile.buffer);
+        if (tile.tex && tile.tex !== glFallbackTex) gl.deleteTexture(tile.tex);
+      }
+      glTiles = [];
+    }
+
+    function addTileLayer(styleKey, zoomLevel, radius, yOffset, loadToken) {
+      const cfg = MAP_STYLES[styleKey] || MAP_STYLES.esri;
+      const scale = Math.pow(2, REF_ZOOM - zoomLevel);
+      const hs = scale / 2;
+      const centerT = lngLatToTile(state.center[0], state.center[1], zoomLevel);
+      const cx = Math.floor(centerT.x);
+      const cy = Math.floor(centerT.y);
+
+      for (let dx = -radius; dx <= radius; dx++) {
+        for (let dy = -radius; dy <= radius; dy++) {
+          const tx = cx + dx;
+          const ty = cy + dy;
+          const tileCount = 2 ** zoomLevel;
+          if (ty < 0 || ty >= tileCount) continue;
+
+          const wx = (tx + 0.5) * scale - originTile.x;
+          const wz = (ty + 0.5) * scale - originTile.y;
+
+          const verts = new Float32Array([
+            wx - hs, yOffset, wz - hs, 0, 0,
+            wx - hs, yOffset, wz + hs, 0, 1,
+            wx + hs, yOffset, wz + hs, 1, 1,
+            wx - hs, yOffset, wz - hs, 0, 0,
+            wx + hs, yOffset, wz + hs, 1, 1,
+            wx + hs, yOffset, wz - hs, 1, 0,
+          ]);
+
+          const buffer = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+          gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+
+          const tileObj = { buffer, tex: glFallbackTex, tint: cfg.tint };
+          glTiles.push(tileObj);
+
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            if (loadToken !== currentLoadToken || !gl) return;
+            tileObj.tex = createGLTextureFromSource(img);
+          };
+          img.src = cfg.url(zoomLevel, ((tx % tileCount) + tileCount) % tileCount, ty);
+        }
+      }
+    }
+
+    function loadTileLayers(styleKey) {
+      if (!gl) return;
+      currentLoadToken++;
+      const token = currentLoadToken;
+      originTile = lngLatToTile(state.center[0], state.center[1], REF_ZOOM);
+      clearTileGroup();
+      const detailZoom = projectZoom === null ? 16 : Math.max(2, Math.min(18, Math.round(projectZoom + 1)));
+      addTileLayer(styleKey, detailZoom - 2, 3, -0.008, token);
+      addTileLayer(styleKey, detailZoom, 4, 0, token);
+    }
+
+    function updateZoomReadout(){
+      const slider=document.getElementById('cameraZoom');
+      if(!slider)return;
+      slider.value=camState.zoom;
+      document.getElementById('cameraZoomValue').textContent=camState.zoom.toFixed(2);
+    }
+
+    function updateCameraMatrix() {
+      updateZoomReadout();
+      const target = lngLatToWorld(camState.center[0], camState.center[1]);
+      const W = compositeCanvas.width;
+      const H = compositeCanvas.height;
+      const fovRad = (45 * Math.PI) / 180;
+
+      // Giữ khung nhìn đồng nhất bất kể 720p hay 1080p
+      const refHeight = state.aspectRatio === '9:16' ? 1280 : 720;
+      const visibleTilesY = (refHeight / 256) * Math.pow(2, REF_ZOOM - camState.zoom);
+      const dist = visibleTilesY / (2 * Math.tan(fovRad / 2));
+
+      const pRad = (Math.max(0.5, camState.pitch) * Math.PI) / 180;
+      const bRad = (camState.bearing * Math.PI) / 180;
+
+      const horiz = dist * Math.sin(pRad);
+      const vert = dist * Math.cos(pRad);
+
+      const camX = target.x - horiz * Math.sin(bRad);
+      const camZ = target.z + horiz * Math.cos(bRad);
+
+      const proj = mat4Perspective(fovRad, W / H, 0.05, 500);
+      const view = mat4LookAt([camX, vert, camZ], [target.x, 0, target.z], [0, 1, 0]);
+      mvpMatrix = mat4Multiply(proj, view);
+    }
+
+    function renderWebGLMap() {
+      if (!gl || !glProgram) return;
+      gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+      gl.clearColor(0.02, 0.031, 0.063, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+
+      gl.useProgram(glProgram);
+      gl.uniformMatrix4fv(glLoc.uMvp, false, mvpMatrix);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(glLoc.uTex, 0);
+
+      for (let i = 0; i < glTiles.length; i++) {
+        const tile = glTiles[i];
+        gl.bindBuffer(gl.ARRAY_BUFFER, tile.buffer);
+        gl.enableVertexAttribArray(glLoc.aPos);
+        gl.vertexAttribPointer(glLoc.aPos, 3, gl.FLOAT, false, 20, 0);
+        gl.enableVertexAttribArray(glLoc.aUv);
+        gl.vertexAttribPointer(glLoc.aUv, 2, gl.FLOAT, false, 20, 12);
+
+        gl.uniform3fv(glLoc.uTint, tile.tint);
+        gl.bindTexture(gl.TEXTURE_2D, tile.tex);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+    }
+
+    function bindMapInteractions() {
+      const mapEl = document.getElementById('map');
+      const cameraLocked=()=>state.isPlaying||(state.isRecording&&!state.recordCameraManually);
+      let dragging = false;
+      let dragMode = 'pan';
+      let lastX = 0, lastY = 0;
+
+      mapEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      mapEl.addEventListener('pointerdown', (e) => {
+        if (cameraLocked()) return;
+        if(!state.isRecording&&e.button===0&&drawingMode()!=='pan'&&!e.shiftKey)return;
+        dragging = true;
+        stopOrbitSample();
+        orbitDraft=null;
+        dragMode = (e.button === 2 || e.shiftKey) ? 'orbit' : 'pan';
+        lastX = e.clientX;
+        lastY = e.clientY;
+        mapEl.setPointerCapture(e.pointerId);
+      });
+
+      mapEl.addEventListener('pointermove', (e) => {
+        if (!dragging || cameraLocked()) return;
+        const dx = e.clientX - lastX;
+        const dy = e.clientY - lastY;
+        lastX = e.clientX;
+        lastY = e.clientY;
+
+        if (dragMode === 'orbit') {
+          camState.bearing -= dx * 0.35;
+          camState.pitch = clamp(camState.pitch - dy * 0.25, 0, 60);
+          state.targetPitch = Math.round(camState.pitch);
+          document.getElementById('pitchSlider').value = state.targetPitch;
+          document.getElementById('pitchVal').textContent = `${state.targetPitch}°`;
+        } else {
+          const bRad = (camState.bearing * Math.PI) / 180;
+          const tilesPerPx = Math.pow(2, REF_ZOOM - camState.zoom) / 256;
+          const stepX = -dx * tilesPerPx;
+          const stepY = -dy * tilesPerPx;
+          const worldDx = stepX * Math.cos(bRad) - stepY * Math.sin(bRad);
+          const worldDz = stepX * Math.sin(bRad) + stepY * Math.cos(bRad);
+          const curT = lngLatToTile(camState.center[0], camState.center[1], REF_ZOOM);
+          camState.center = tileToLngLat(curT.x + worldDx, curT.y + worldDz, REF_ZOOM);
+        }
+        updateCameraMatrix();
+      });
+
+      const stopDrag = () => { dragging = false; };
+      mapEl.addEventListener('pointerup', stopDrag);
+      mapEl.addEventListener('pointercancel', stopDrag);
+
+      mapEl.addEventListener('wheel', (e) => {
+        if (cameraLocked()) return;
+        e.preventDefault();
+        stopOrbitSample();
+        orbitDraft=null;
+        camState.zoom = clamp(camState.zoom - e.deltaY * 0.0022, 12.2, 17.2);
+        updateCameraMatrix();
+      }, { passive: false });
+    }
+
+    function initMap() {
+      try {
+        if (!editorProject) state.center = computeCenter(state.coords);
+        camState.center = state.center.slice();
+        camState.zoom = projectZoom ?? 15.85;
+        camState.pitch = state.targetPitch;
+        camState.bearing = -15;
+
+        const { w: W, h: H } = getTargetResolution();
+        compositeCanvas.width = W;
+        compositeCanvas.height = H;
+
+        glCanvas = document.createElement('canvas');
+        glCanvas.width = W;
+        glCanvas.height = H;
+
+        gl = glCanvas.getContext('webgl', {
+          antialias: true,
+          preserveDrawingBuffer: true,
+          alpha: false
+        }) || glCanvas.getContext('experimental-webgl', {
+          antialias: true,
+          preserveDrawingBuffer: true,
+          alpha: false
+        });
+
+        if (!gl) {
+          throw new Error('Trình duyệt không hỗ trợ WebGL để dựng bản đồ 3D.');
+        }
+
+        const vsSrc = `
+          attribute vec3 aPos;
+          attribute vec2 aUv;
+          uniform mat4 uMvp;
+          varying vec2 vUv;
+          void main() {
+            vUv = aUv;
+            gl_Position = uMvp * vec4(aPos, 1.0);
+          }
+        `;
+        const fsSrc = `
+          precision mediump float;
+          uniform sampler2D uTex;
+          uniform vec3 uTint;
+          varying vec2 vUv;
+          void main() {
+            vec4 c = texture2D(uTex, vUv);
+            gl_FragColor = vec4(c.rgb * uTint, 1.0);
+          }
+        `;
+
+        const vs = createGLShader(gl.VERTEX_SHADER, vsSrc);
+        const fs = createGLShader(gl.FRAGMENT_SHADER, fsSrc);
+        glProgram = gl.createProgram();
+        gl.attachShader(glProgram, vs);
+        gl.attachShader(glProgram, fs);
+        gl.linkProgram(glProgram);
+
+        if (!gl.getProgramParameter(glProgram, gl.LINK_STATUS)) {
+          throw new Error('Lỗi liên kết WebGL Program: ' + gl.getProgramInfoLog(glProgram));
+        }
+
+        glLoc = {
+          aPos: gl.getAttribLocation(glProgram, 'aPos'),
+          aUv: gl.getAttribLocation(glProgram, 'aUv'),
+          uMvp: gl.getUniformLocation(glProgram, 'uMvp'),
+          uTex: gl.getUniformLocation(glProgram, 'uTex'),
+          uTint: gl.getUniformLocation(glProgram, 'uTint'),
+        };
+
+        gl.disable(gl.DEPTH_TEST);
+        glFallbackTex = createFallbackTileTexture();
+
+        const mapEl = document.getElementById('map');
+        mapEl.innerHTML = '';
+        mapEl.appendChild(glCanvas);
+
+        loadTileLayers(state.mapStyle);
+        updateCameraMatrix();
+        bindMapInteractions();
+
+        showToast('Bản đồ 3D & ranh giới Phường Cầu Ông Lãnh đã sẵn sàng!', 'success');
+        startRenderLoop();
+      } catch (err) {
+        console.error(err);
+        showDiagnostic('Không thể khởi tạo WebGL 3D Engine: ' + err.message);
+      }
+    }
+
+    // =========================================================================
+    // 5. HỆ THỐNG ÂM THANH WEB AUDIO (SFX TỰ ĐỘNG + TRỘN NHẠC NỀN VÀO VIDEO)
+    // =========================================================================
+    function ensureAudioContext() {
+      if (!audioCtx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) audioCtx = new AC();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    // Tạo hiệu ứng tiếng "Whoosh" khi camera lao vào (0%)
+    function playSfxWhoosh(destNode) {
+      if (!state.enableSfx) return;
+      const ac = ensureAudioContext();
+      if (!ac) return;
+      try {
+        const dur = 1.6;
+        const bufferSize = Math.floor(ac.sampleRate * dur);
+        const noiseBuf = ac.createBuffer(1, bufferSize, ac.sampleRate);
+        const data = noiseBuf.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+
+        const src = ac.createBufferSource();
+        src.buffer = noiseBuf;
+
+        const filter = ac.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.value = 1.8;
+        const now = ac.currentTime;
+        filter.frequency.setValueAtTime(160, now);
+        filter.frequency.exponentialRampToValueAtTime(1400, now + 0.65);
+        filter.frequency.exponentialRampToValueAtTime(220, now + dur);
+
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.24, now + 0.55);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ac.destination);
+        if (destNode) gain.connect(destNode);
+
+        src.start(now);
+        src.stop(now + dur);
+      } catch (e) {}
+    }
+
+    // Tạo hiệu ứng tiếng "Boom" trầm điện ảnh khi đường viền neon khép kín (70%)
+    function playSfxBoom(destNode) {
+      if (!state.enableSfx) return;
+      const ac = ensureAudioContext();
+      if (!ac) return;
+      try {
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(125, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + 1.1);
+
+        const gain = ac.createGain();
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(0.45, now + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.4);
+
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        if (destNode) gain.connect(destNode);
+
+        osc.start(now);
+        osc.stop(now + 1.45);
+      } catch (e) {}
+    }
+
+    function startBgAudioPlayback(destNode, durationSec) {
+      stopBgAudioPlayback();
+      if (!state.bgAudioBuffer) return;
+      const ac = ensureAudioContext();
+      if (!ac) return;
+      try {
+        const now = ac.currentTime;
+        const src = ac.createBufferSource();
+        src.buffer = state.bgAudioBuffer;
+        src.loop = true;
+
+        const gain = ac.createGain();
+        const vol = clamp(state.bgAudioVolume, 0.05, 1.0);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(vol, now + 0.6);
+        if (durationSec > 1.5) {
+          gain.gain.setValueAtTime(vol, now + durationSec - 1.2);
+          gain.gain.linearRampToValueAtTime(0.001, now + durationSec);
+        }
+
+        src.connect(gain);
+        gain.connect(ac.destination);
+        if (destNode) gain.connect(destNode);
+
+        src.start(now);
+        activeBgSource = src;
+      } catch (e) {}
+    }
+
+    function stopBgAudioPlayback() {
+      if (activeBgSource) {
+        try { activeBgSource.stop(); } catch (e) {}
+        activeBgSource = null;
+      }
+    }
+
+    // =========================================================================
+    // 6. KỊCH BẢN CAMERA 3D (0-20% ZOOM, 20-70% TRACE NEON, 70-100% ORBIT)
+    // =========================================================================
+    let orbitRunStart=null;
+    let orbitDraft=null;
+    let orbitFrame=0;
+    function stopOrbitSample(){
+      cancelAnimationFrame(orbitFrame);
+      orbitFrame=0;
+    }
+    const cameraKeyframes={start:null,end:null,mode:"keyframes",sweep:90,zoomChange:0};
+
+    function interpolateCameraAngle(a,b,t){
+      return a+(((((b-a+180)%360)+360)%360)-180)*t;
+    }
+
+    function applySavedCamera(a,b,t){
+      camState.center=[interpolateCameraAngle(a.center[0],b.center[0],t),lerp(a.center[1],b.center[1],t)];
+      camState.zoom=lerp(a.zoom,b.zoom,t);
+      camState.pitch=lerp(a.pitch,b.pitch,t);
+      camState.bearing=interpolateCameraAngle(a.bearing,b.bearing,t);
+      updateCameraMatrix();
+    }
+
+    function bindCameraKeyframes(){
+      const status=document.getElementById('cameraKeyframeStatus');
+      const manual=document.getElementById('manualRecordingCamera');
+      const mode=document.getElementById('savedCameraMode');
+      const sweep=document.getElementById('savedOrbitSweep');
+      const sweepRow=document.getElementById('savedOrbitSweepRow');
+      const orbitZoom=document.getElementById('savedOrbitZoom');
+      const zoomRow=document.getElementById('savedOrbitZoomRow');
+      const zoom=document.getElementById('cameraZoom');
+      const locked=()=>{
+        if(state.isRecording)return true;
+        if(state.isPlaying)stopPreview();
+        stopOrbitSample();
+        return false;
+      };
+      const previewOrbitEnd=()=>{
+        if(!gl||cameraKeyframes.mode!=='orbit')return;
+        orbitDraft??={...camState,center:camState.center.slice()};
+        const start=cameraKeyframes.start??orbitDraft;
+        const began=performance.now();
+        function frame(now){
+          const t=clamp((now-began)/1100,0,1);
+          applyOrbit(start,t);
+          if(t<1)orbitFrame=requestAnimationFrame(frame);
+        }
+        orbitFrame=requestAnimationFrame(frame);
+        status.textContent='Đang xem thử chuyển động Orbit.';
+      };
+      zoom.oninput=()=>{
+        const value=Number(zoom.value);
+        if(locked()||!gl){updateZoomReadout();return}
+        camState.zoom=value;
+        if(cameraKeyframes.mode==='orbit'&&cameraKeyframes.start)cameraKeyframes.start.zoom=value;
+        if(orbitDraft)orbitDraft.zoom=value;
+        projectZoom=value;
+        updateCameraMatrix();
+      };
+      orbitZoom.oninput=()=>{
+        if(locked()){orbitZoom.value=cameraKeyframes.zoomChange;return}
+        cameraKeyframes.zoomChange=Number(orbitZoom.value);
+        const delta=cameraKeyframes.zoomChange;
+        document.getElementById('savedOrbitZoomValue').textContent=delta===0?'Giữ nguyên':(delta>0?'+':'')+delta.toFixed(1);
+        previewOrbitEnd();
+      };
+
+      const refresh=()=>{
+        const {start,end}=cameraKeyframes;
+        document.getElementById('clearCameraKeyframes').disabled=!start&&!end;
+        document.getElementById('viewCameraStart').disabled=!start;
+        document.getElementById('viewCameraEnd').disabled=!end;
+        const orbit=cameraKeyframes.mode==='orbit';
+        sweepRow.classList.toggle('hidden',!orbit);
+        zoomRow.classList.toggle('hidden',!orbit);
+        document.getElementById('saveCameraEnd').disabled=orbit;
+        document.getElementById('viewCameraEnd').disabled=orbit||!end;
+        if(orbit){
+          status.textContent=!start?'Chỉnh góc bản đồ rồi bấm Lưu góc đầu để chọn tâm xoay.':manual.checked?'Đã lưu tâm xoay. Chế độ điều khiển khi quay đang bật.':'Đã lưu tâm xoay. Camera sẽ quay '+Math.abs(cameraKeyframes.sweep)+'° quanh tâm này.';
+          return;
+        }
+        status.textContent=start&&end
+          ? manual.checked?'Đã lưu hai góc. Chế độ điều khiển khi quay đang bật.':'Đã lưu hai góc. Camera sẽ tự chuyển từ góc đầu đến góc cuối.'
+          : start?'Đã lưu góc đầu. Chỉnh bản đồ rồi lưu góc cuối.'
+          : end?'Đã lưu góc cuối. Chỉnh bản đồ rồi lưu góc đầu.':'Chưa lưu góc quay.';
+      };
+      for(const [key,suffix] of [['start','Start'],['end','End']]){
+        document.getElementById('saveCamera'+suffix).onclick=()=>{
+          if(locked()||!gl)return;
+          cameraKeyframes[key]={...camState,center:camState.center.slice()};
+          if(cameraKeyframes.start&&(cameraKeyframes.end||cameraKeyframes.mode==='orbit'))manual.checked=false;
+          refresh();
+        };
+        document.getElementById('viewCamera'+suffix).onclick=()=>{
+          if(locked()||!cameraKeyframes[key])return;
+          const angle=cameraKeyframes[key];
+          applySavedCamera(angle,angle,0);
+          state.targetPitch=Math.round(angle.pitch);
+          document.getElementById('pitchSlider').value=state.targetPitch;
+          document.getElementById('pitchVal').textContent=state.targetPitch+'°';
+          refresh();
+        };
+      }
+      document.getElementById('clearCameraKeyframes').onclick=()=>{
+        if(locked())return;
+        orbitRunStart=null;
+        orbitDraft=null;
+        cameraKeyframes.start=null;
+        cameraKeyframes.end=null;
+        refresh();
+        status.textContent="Đã xóa các góc quay đã lưu.";
+      };
+      mode.onchange=()=>{
+        if(locked()){mode.value=cameraKeyframes.mode;return}
+        orbitDraft=null;
+        cameraKeyframes.mode=mode.value;
+        if(mode.value==='orbit')manual.checked=false;
+        refresh();
+        if(mode.value==='orbit')previewOrbitEnd();
+      };
+      sweep.onchange=()=>{
+        if(locked()){sweep.value=cameraKeyframes.sweep;return}
+        cameraKeyframes.sweep=Number(sweep.value);
+        refresh();
+        previewOrbitEnd();
+      };
+      manual.addEventListener('change',refresh);
+      refresh();
+    }
+
+    function prepareCameraRun(){
+      stopOrbitSample();
+      orbitRunStart=null;
+      if(cameraKeyframes.mode==='orbit'){
+        const start=cameraKeyframes.start??orbitDraft??camState;
+        orbitRunStart={...start,center:start.center.slice()};
+      }
+      if(!state.isRecording||!state.recordCameraManually)applyCameraTimeline(0);
+    }
+
+    function applyOrbit(start,p){
+        const t=easeInOutCubic(p);
+        camState.center=start.center.slice();
+        camState.zoom=lerp(start.zoom,clamp(start.zoom+cameraKeyframes.zoomChange,12.2,17.2),t);
+        camState.pitch=start.pitch;
+        camState.bearing=start.bearing+cameraKeyframes.sweep*p;
+        updateCameraMatrix();
+    }
+
+    function applyCameraTimeline(p) {
+      if (!gl) return;
+      if(cameraKeyframes.mode==='orbit'){
+        const start=orbitRunStart??cameraKeyframes.start;
+        if(!start)return;
+        applyOrbit(start,p);
+        return;
+      }
+      if(cameraKeyframes.start&&cameraKeyframes.end){
+        applySavedCamera(cameraKeyframes.start,cameraKeyframes.end,easeInOutCubic(p));
+        return;
+      }
+      const isPortrait = state.aspectRatio === '9:16';
+      const baseZoom = projectZoom ?? 15.85;
+      const startZoom = baseZoom - 1.35;
+      const targetPitch = state.targetPitch;
+      const [cLng, cLat] = state.center;
+
+      let zoom = baseZoom;
+      let pitch = targetPitch;
+      let bearing = -15;
+
+      if (p < 0.2) {
+        const t = easeInOutCubic(p / 0.2);
+        zoom = lerp(startZoom, baseZoom, t);
+        pitch = lerp(12, targetPitch, t);
+        bearing = lerp(-38, -15, t);
+      } else if (p < 0.7) {
+        const t = (p - 0.2) / 0.5;
+        zoom = lerp(baseZoom, baseZoom + 0.22, easeInOutCubic(t));
+        pitch = targetPitch;
+        bearing = state.enableOrbit ? lerp(-15, 8, t) : -15;
+      } else {
+        const t = (p - 0.7) / 0.3;
+        zoom = lerp(baseZoom + 0.22, baseZoom - 0.08, easeInOutCubic(t));
+        pitch = lerp(targetPitch, Math.min(60, targetPitch + 5), easeOutCubic(t));
+        bearing = state.enableOrbit ? lerp(8, 36, easeInOutCubic(t)) : -15;
+      }
+
+      camState.center = [cLng, cLat];
+      camState.zoom = zoom;
+      camState.pitch = pitch;
+      camState.bearing = bearing;
+      updateCameraMatrix();
+    }
+
+    // =========================================================================
+    // 7. VẼ COMPOSITE CANVAS 2D (BẢN ĐỒ + KML PHỤ + NEON + TIÊU ĐỀ + LOGO)
+    // =========================================================================
+    function projectToCanvas(lng, lat) {
+      const w = lngLatToWorld(lng, lat);
+      const wy = 0.003;
+      const cx = mvpMatrix[0] * w.x + mvpMatrix[4] * wy + mvpMatrix[8] * w.z + mvpMatrix[12];
+      const cy = mvpMatrix[1] * w.x + mvpMatrix[5] * wy + mvpMatrix[9] * w.z + mvpMatrix[13];
+      const cw = mvpMatrix[3] * w.x + mvpMatrix[7] * wy + mvpMatrix[11] * w.z + mvpMatrix[15];
+      const invW = cw !== 0 ? (1 / cw) : 1;
+      const ndcX = cx * invW;
+      const ndcY = cy * invW;
+      return {
+        x: (ndcX * 0.5 + 0.5) * compositeCanvas.width,
+        y: (-ndcY * 0.5 + 0.5) * compositeCanvas.height
+      };
+    }
+
+    const layerTimingDefaults = [
+      ['boundary','Viền ranh phường',12,30],
+      ['neighborhoods','Viền khu phố',45,12],
+      ['neighborhoodNames','Tên khu phố',60,8],
+      ['routes','Tuyến kết nối',66,24],
+      ['markers','Ghim địa điểm',70,8],
+      ['title','Tiêu đề và phụ đề',0,12],
+      ['logo','Logo',0,6]
+    ];
+    const layerStarts = Object.fromEntries(layerTimingDefaults.map(([id,,start])=>[id,start]));
+    const layerLengths = Object.fromEntries(layerTimingDefaults.map(([id,,,length])=>[id,length]));
+
+    function layerReveal(id){
+      if(!state.isPlaying&&!state.isRecording)return 1;
+      const start=layerStarts[id];
+      const length=Math.min(layerLengths[id],100-start);
+      return clamp((state.progress*100-start)/length,0,1);
+    }
+
+    function updateLayerTimingLabels(){
+      const seconds=percentage=>(state.duration*percentage/100).toLocaleString('vi-VN',{maximumFractionDigits:2})+' s';
+      const ruler=document.getElementById('layerRuler');
+      ruler.replaceChildren(...[0,25,50,75,100].map(percent=>{
+        const tick=document.createElement('span');
+        tick.textContent=seconds(percent);
+        return tick;
+      }));
+      for(const [id] of layerTimingDefaults){
+        const start=layerStarts[id];
+        const label=document.getElementById('layerTime-'+id);
+        label.textContent=seconds(start);
+        const track=document.getElementById('layerTrack-'+id);
+        track.style.setProperty('--start',start+'%');
+        track.style.setProperty('--enter',Math.min(layerLengths[id],100-start)+'%');
+        document.getElementById('layerStart-'+id).setAttribute('aria-valuetext',seconds(start));
+      }
+    }
+
+    function bindLayerTimeline(){
+      const host=document.getElementById('layerTimeline');
+      const colors=['#fb923c','#22d3ee','#a3e635','#c084fc','#60a5fa','#f472b6','#fbbf24'];
+      for(const [index,[id,name,start]] of layerTimingDefaults.entries()){
+        const row=document.createElement('label');
+        row.className='timeline-row text-xs';
+        const track=document.createElement('span');
+        track.id='layerTrack-'+id;
+        track.className='timeline-track';
+        track.style.setProperty('--layer-color',colors[index]);
+        const grid=document.createElement('span');
+        grid.className='timeline-grid';
+        grid.setAttribute('aria-hidden','true');
+        for(const className of ['timeline-visible','timeline-enter','timeline-playhead']){
+          const segment=document.createElement('span');
+          segment.className=className;
+          grid.append(segment);
+        }
+        const caption=document.createElement('span');
+        caption.className='flex justify-between gap-2';
+        const title=document.createElement('span');
+        title.textContent=name;
+        const time=document.createElement('span');
+        time.id='layerTime-'+id;
+        const slider=document.createElement('input');
+        slider.type='range';slider.min=0;slider.max=100;slider.value=start;
+        slider.id='layerStart-'+id;
+        slider.setAttribute('aria-label','Thời điểm hiện '+name);
+        slider.className='timeline-slider';
+        slider.addEventListener('input',()=>{
+          if(state.isRecording){slider.value=layerStarts[id];return}
+          layerStarts[id]=Math.min(95,Number(slider.value));
+          slider.value=layerStarts[id];
+          updateLayerTimingLabels();
+        });
+        caption.append(title,time);
+        track.append(grid,slider);
+        row.append(caption,track);
+        host.append(row);
+      }
+      document.getElementById('resetLayerTimeline').onclick=()=>{
+        if(state.isRecording)return;
+        for(const [id,,start] of layerTimingDefaults){
+          layerStarts[id]=start;
+          document.getElementById('layerStart-'+id).value=start;
+        }
+        updateLayerTimingLabels();
+      };
+      updateLayerTimingLabels();
+    }
+
+    function neighborhoodNumber(name) {
+      const match=name?.normalize('NFD').replace(/\p{M}/gu,'').match(/(?:^|[^\p{L}])(?:khu\s*pho|kp)\s*(?:so\s*)?[-.:_]?\s*0*([1-9]\d*)(?!\d)/iu);
+      const number=Number(match?.[1]);
+      return number>=1&&number<=18?number:null;
+    }
+
+    function updateNeighborhoodDataStatus(){
+      const count=state.subPolygons.length;
+      document.getElementById('neighborhoodDataStatus').textContent=count
+        ? (state.showSubPolys?'Đang hiện ':'Đang ẩn ')+count+' vùng khu phố.'+(Object.keys(state.kmlHouseholdCounts).length?' Đã đọc số hộ của '+Object.keys(state.kmlHouseholdCounts).length+' khu phố từ KML.':'')
+        : 'Chưa có ranh khu phố. Nhập KML có các vùng Khu phố 1–18.';
+    }
+
+    function splitNeighborhoodLabel(label){
+      const name=label.trim();
+      const match=name.match(/\s*\(\s*((?:[0-9]{1,3}(?:[.,\s][0-9]{3})+)|[0-9]+)\s*hộ(?:\s*dân)?\s*\)\s*$/iu);
+      if(!match)return {name,count:null};
+      const count=Number(match[1].replace(/[^0-9]/g,''));
+      return Number.isSafeInteger(count)?{name:name.slice(0,match.index).trim(),count}:{name,count:null};
+    }
+
+    function readKmlHouseholdCount(place){
+      if(!place)return null;
+      const normalize=value=>String(value??'').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+      const isKey=value=>['soho','tongsoho','sohodan','tongsohodan','ho','hodan','householdcount','households'].includes(normalize(value));
+      const parse=value=>{
+        const text=String(value??'').trim();
+        if(!/^(?:\d+|\d{1,3}(?:[.,\s]\d{3})+)\s*(?:hộ)?$/iu.test(text))return null;
+        const number=Number(text.replace(/[^0-9]/g,''));
+        return Number.isSafeInteger(number)?number:null;
+      };
+      for(const node of [...place.getElementsByTagNameNS('*','Data'),...place.getElementsByTagNameNS('*','SimpleData')]){
+        const display=node.getElementsByTagNameNS('*','displayName')[0]?.textContent;
+        if(!isKey(node.getAttribute('name'))&&!isKey(display))continue;
+        const count=parse(node.localName==='SimpleData'?node.textContent:node.getElementsByTagNameNS('*','value')[0]?.textContent);
+        if(count!==null)return count;
+      }
+      const description=Array.from(place.children).find(child=>child.localName==='description')?.textContent;
+      if(!description)return null;
+      const html=new DOMParser().parseFromString(description,'text/html');
+      for(const row of html.querySelectorAll('tr')){
+        const cells=row.querySelectorAll('th,td');
+        if(cells.length<2||!isKey(cells[0].textContent))continue;
+        const count=parse(cells[1].textContent);
+        if(count!==null)return count;
+      }
+      const match=html.body.textContent.normalize('NFC').match(/\b(?:tổng\s*)?số\s*hộ(?:\s*dân)?\s*[:=–-]\s*(\d{1,3}(?:[., ]\d{3})+|\d+)/iu);
+      return match?parse(match[1]):null;
+    }
+
+    function bindHouseholdCounts(){
+      const key='studio-household-counts-v1';
+      try{
+        const saved=JSON.parse(localStorage.getItem(key));
+        for(let number=1;number<=18;number++){
+          const count=saved?.[number];
+          if(Number.isSafeInteger(count)&&count>=0)state.householdCounts[number]=count;
+        }
+      }catch(error){}
+      document.getElementById('showHouseholdCounts').onchange=event=>{
+        state.showHouseholdCounts=event.target.checked;
+      };
+      const host=document.getElementById('householdCounts');
+      for(let number=1;number<=18;number++){
+        const label=document.createElement('label');
+        label.className='block text-xs';
+        label.textContent='KP '+number;
+        const input=document.createElement('input');
+        input.type='number';input.min='0';input.step='1';
+        input.placeholder='Số hộ';
+        input.className='mt-1 w-full rounded bg-slate-800 p-1';
+        input.value=state.householdCounts[number]??'';
+        input.onchange=()=>{
+          if(!input.value){delete state.householdCounts[number]}
+          else if(Number.isSafeInteger(input.valueAsNumber)&&input.valueAsNumber>=0){state.householdCounts[number]=input.valueAsNumber}
+          else {input.value=state.householdCounts[number]??'';return}
+          try{localStorage.setItem(key,JSON.stringify(state.householdCounts))}catch(error){}
+        };
+        label.append(input);
+        host.append(label);
+      }
+    }
+
+    const neighborhoodDefaultColors=[
+      '#2e8b57','#e55863','#6d91df','#429565','#f9a33c','#e65a63',
+      '#f28d2d','#c2a034','#e78fac','#c2a034','#f4a43c','#398956',
+      '#c6ad32','#7298e6','#459767','#c9a839','#f3a143','#388c52'
+    ];
+
+    function neighborhoodColor(number){
+      return state.neighborhoodColors[number]??
+        (state.useCommonNeighborhoodColor?null:state.kmlNeighborhoodColors[number]??neighborhoodDefaultColors[number-1])??
+        state.neighborhoodStyle.color;
+    }
+
+    function kmlStyleReader(doc){
+      const elements=kind=>Array.from(doc.getElementsByTagNameNS('*',kind));
+      const child=(node,kind)=>Array.from(node?.children??[]).find(el=>el.localName===kind);
+      const styles=new Map(elements('Style').filter(el=>el.id||el.getAttribute('id')).map(el=>[el.getAttribute('id'),el]));
+      const maps=new Map(elements('StyleMap').map(el=>[el.getAttribute('id'),el]));
+      function color(style){
+        const raw=child(child(style,'PolyStyle'),'color')?.textContent.trim();
+        return /^[0-9a-f]{8}$/i.test(raw??'')?'#'+raw.slice(6,8)+raw.slice(4,6)+raw.slice(2,4):null;
+      }
+      return place=>{
+        const direct=color(child(place,'Style'));
+        if(direct)return direct;
+        let url=child(place,'styleUrl')?.textContent.trim();
+        if(!url?.startsWith('#'))return null;
+        const map=maps.get(url.slice(1));
+        if(map){
+          const pair=Array.from(map.children).find(el=>child(el,'key')?.textContent.trim()==='normal');
+          const inline=color(child(pair,'Style'));
+          if(inline)return inline;
+          url=child(pair,'styleUrl')?.textContent.trim();
+        }
+        return url?.startsWith('#')?color(styles.get(url.slice(1))):null;
+      };
+    }
+
+    function bindNeighborhoodPalette() {
+      const host=document.getElementById('neighborhoodPalette');
+      const inputs=Array.from({length:18},(_,index)=>{
+        const number=index+1;
+        const label=document.createElement('label');
+        label.className='flex flex-col items-center gap-1 rounded bg-slate-800 p-1 text-xs';
+        label.textContent='KP '+number;
+        const input=document.createElement('input');
+        input.type='color';
+        input.className='h-7 w-10 cursor-pointer';
+        input.value=neighborhoodColor(number);
+        input.addEventListener('input',()=>{state.neighborhoodColors[number]=input.value;});
+        label.append(input);
+        host.append(label);
+        return input;
+      });
+      const sync=()=>inputs.forEach((input,index)=>{
+        input.value=neighborhoodColor(index+1);
+      });
+      document.getElementById('neighborhoodPalette').addEventListener('refreshpalette',sync);
+      document.getElementById('neighborhoodColor').addEventListener('input',()=>{
+        state.useCommonNeighborhoodColor=true;
+        sync();
+      });
+      document.getElementById('resetNeighborhoodPalette').onclick=()=>{
+        state.neighborhoodColors={};
+        state.useCommonNeighborhoodColor=true;
+        sync();
+      };
+      document.getElementById('restoreNeighborhoodPalette').onclick=()=>{
+        state.neighborhoodColors={};
+        state.useCommonNeighborhoodColor=false;
+        sync();
+      };
+    }
+
+    const neighborhoodAnchorCache=new WeakMap();
+
+    function neighborhoodAnchor(poly){
+      if(neighborhoodAnchorCache.has(poly))return neighborhoodAnchorCache.get(poly);
+      const [centerLng,lat]=computeCenter(poly);
+      const crossings=[];
+      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+        const [a,y]=poly[j], [b,z]=poly[i];
+        if((y>lat)!==(z>lat))crossings.push(a+(lat-y)*(b-a)/(z-y));
+      }
+      crossings.sort((a,b)=>a-b);
+      let longitude=centerLng,width=0;
+      for(let i=0;i+1<crossings.length;i+=2){
+        const span=crossings[i+1]-crossings[i];
+        if(span>width){width=span;longitude=(crossings[i]+crossings[i+1])/2}
+      }
+      const anchor=[longitude,lat];
+      neighborhoodAnchorCache.set(poly,anchor);
+      return anchor;
+    }
+
+    function drawNeighborhoodLabel(x,y,name,count,color,scale,position){
+      if(!name&&!count)return;
+      const h=compositeCanvas.height,w=compositeCanvas.width;
+      const labelX=position?.x??x;
+      const labelY=(position?.y??y)-(name&&count?7*scale:0);
+      const bottom=labelY+(name&&count?20:9)*scale;
+      ctx.save();
+      ctx.lineWidth=1.4*scale;
+      ctx.strokeStyle=color;
+      ctx.beginPath();
+      ctx.moveTo(x,y);
+      ctx.lineTo(labelX,bottom);
+      const showAnchor=!position||Math.hypot(x-labelX,y-labelY)>20*scale;
+      if(position&&showAnchor)ctx.stroke();
+
+      if(showAnchor){
+      ctx.shadowColor=color;
+      ctx.shadowBlur=12*scale;
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      ctx.arc(x,y,5*scale,0,Math.PI*2);
+      ctx.fill();
+      ctx.shadowBlur=0;
+      ctx.fillStyle='#fff';
+      ctx.beginPath();
+      ctx.arc(x,y,2.6*scale,0,Math.PI*2);
+      ctx.fill();
+
+      }
+      if(!position){ctx.restore();return}
+      ctx.textAlign='center';
+      ctx.textBaseline='middle';
+      ctx.lineJoin='round';
+      const maxWidth=w*.36;
+      if(name){
+        ctx.font='900 '+state.neighborhoodStyle.nameSize*scale+'px Inter, sans-serif';
+        ctx.lineWidth=3*scale;
+        ctx.strokeStyle='#111922';
+        ctx.fillStyle='#344352';
+        for(let depth=4;depth>=1;depth--){
+          ctx.strokeText(name,labelX+depth*.38*scale,labelY+depth*.75*scale,maxWidth);
+          ctx.fillText(name,labelX+depth*.38*scale,labelY+depth*.75*scale,maxWidth);
+        }
+        const face=ctx.createLinearGradient(0,labelY-10*scale,0,labelY+10*scale);
+        face.addColorStop(0,'#ffffff');
+        face.addColorStop(.53,'#f4f9ff');
+        face.addColorStop(1,'#b8cfde');
+        ctx.strokeText(name,labelX,labelY,maxWidth);
+        ctx.fillStyle=face;
+        ctx.fillText(name,labelX,labelY,maxWidth);
+      }
+      if(count){
+        const countY=Math.min(h-7*scale,labelY+(name?(state.neighborhoodStyle.nameSize/2+4)*scale:0));
+        ctx.font='700 '+12*scale+'px Inter, sans-serif';
+        ctx.lineWidth=3*scale;
+        ctx.strokeStyle='#101820';
+        ctx.strokeText(count,labelX,countY,maxWidth);
+        ctx.fillStyle='#f8fafc';
+        ctx.fillText(count,labelX,countY,maxWidth);
+      }
+      ctx.restore();
+    }
+
+    function drawSubPolygons(scaleFactor) {
+      if (!state.showSubPolys || !state.subPolygons.length) return;
+      const style = state.neighborhoodStyle;
+      const borderReveal=layerReveal('neighborhoods');
+      const nameReveal=layerReveal('neighborhoodNames');
+      if(!borderReveal&&!nameReveal)return;
+      const elapsed = (state.isPlaying || state.isRecording) ? state.progress * state.duration : performance.now() / 1000;
+      const pulse = style.frequency ? .73+.27*Math.cos(elapsed*style.frequency*2*Math.PI) : 1;
+      const anchors = new Map();
+      const numbers=[...new Set(state.neighborhoodNames.map(neighborhoodNumber).filter(number=>number!==null))].sort((a,b)=>a-b);
+      const ranks=new Map(numbers.map((number,index)=>[number,index]));
+      const revealFor=(progress,name)=>{
+        const rank=ranks.get(neighborhoodNumber(name));
+        if(rank===undefined||numbers.length<=1)return progress;
+        const offset=.85*rank/(numbers.length-1);
+        return clamp((progress-offset)/.15,0,1);
+      };
+      ctx.save();
+      ctx.lineWidth = style.width*scaleFactor;
+      ctx.lineJoin = 'round';
+      for (const [index,poly] of state.subPolygons.entries()) {
+        if (poly.length < 3) continue;
+        const name=state.neighborhoodNames[index];
+        const reveal=revealFor(borderReveal,name);
+        const hex=neighborhoodColor(neighborhoodNumber(name));
+        const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)).join(',');
+        ctx.strokeStyle=hex;
+        ctx.fillStyle='rgba('+rgb+','+style.fill/100+')';
+        ctx.beginPath();
+        poly.forEach(([lng,lat],i)=>{
+          const pt = projectToCanvas(lng,lat);
+          if (i===0) ctx.moveTo(pt.x,pt.y); else ctx.lineTo(pt.x,pt.y);
+        });
+        ctx.closePath();
+        ctx.globalAlpha = reveal;
+        ctx.fill();
+        ctx.shadowColor = hex;
+        ctx.shadowBlur = style.glow*scaleFactor*pulse;
+        ctx.globalAlpha = pulse*reveal;
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        if(name && !anchors.has(name)) anchors.set(name,projectToCanvas(...neighborhoodAnchor(poly)));
+      }
+      if((style.names!=='off'||state.showHouseholdCounts)&&nameReveal){
+        ctx.globalAlpha=nameReveal;
+        ctx.font = '700 '+Math.round(15*scaleFactor)+'px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const ordered=[...anchors].sort(([a],[b])=>(neighborhoodNumber(a)??99)-(neighborhoodNumber(b)??99));
+        for(const [name,{x,y}] of ordered){
+          if(x<0||y<0||x>compositeCanvas.width||y>compositeCanvas.height)continue;
+          const label=splitNeighborhoodLabel(name);
+          const nameText=style.names==='off'?'':style.names==='short'?label.name.replace(/^khu\s*phố\s*/i,'KP ').trim():label.name;
+          const number=neighborhoodNumber(label.name);
+          const count=label.count??state.kmlHouseholdCounts[number]??state.householdCounts[number];
+          const countText=state.showHouseholdCounts&&count!==undefined?count.toLocaleString('vi-VN')+' hộ':'';
+          if(!nameText&&!countText)continue;
+          ctx.globalAlpha=revealFor(nameReveal,name);
+          if(!ctx.globalAlpha)continue;
+          const color=neighborhoodColor(number);
+          const labelX=clamp(x,compositeCanvas.width*.19,compositeCanvas.width*.81);
+          const labelY=clamp(y,24*scaleFactor,compositeCanvas.height-24*scaleFactor);
+          drawNeighborhoodLabel(x,y,nameText,countText,color,scaleFactor,{x:labelX,y:labelY});
+        }
+      }
+      ctx.restore();
+    }
+
+    function drawOfficeMarkers(scaleFactor, neon) {
+      const reveal=layerReveal('markers');
+      if (!state.showOffices||!reveal) return;
+      ctx.save();
+      ctx.globalAlpha=reveal;
+      const fontSize = Math.round(13 * scaleFactor);
+      ctx.font = `700 ${fontSize}px Inter, sans-serif`;
+      ctx.textBaseline = 'middle';
+
+      for (const pt of (editorProject ? editorProject.markers : OFFICE_POINTS)) {
+        const p = projectToCanvas(pt.lng, pt.lat);
+        // Chấm phát sáng
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 7 * scaleFactor, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${neon.rgb[0]}, ${neon.rgb[1]}, ${neon.rgb[2]}, 0.35)`;
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 4 * scaleFactor, 0, Math.PI * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fill();
+        ctx.lineWidth = 1.8 * scaleFactor;
+        ctx.strokeStyle = pt.color || neon.hex;
+        ctx.stroke();
+
+        // Nhãn gọn
+        const padX = 7 * scaleFactor;
+        const textW = ctx.measureText(pt.name).width;
+        const boxW = textW + padX * 2;
+        const boxH = 22 * scaleFactor;
+        const bx = p.x + 10 * scaleFactor;
+        const by = p.y - boxH / 2;
+
+        ctx.fillStyle = 'rgba(6, 10, 18, 0.82)';
+        ctx.strokeStyle = `rgba(${neon.rgb[0]}, ${neon.rgb[1]}, ${neon.rgb[2]}, 0.7)`;
+        ctx.lineWidth = 1.1 * scaleFactor;
+        roundRectPath(ctx, bx, by, boxW, boxH, 6 * scaleFactor);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(pt.name, bx + padX, p.y + 0.5 * scaleFactor);
+      }
+      ctx.restore();
+    }
+
+    function roundRectPath(c, x, y, w, h, r) {
+      const rr = Math.min(r, w / 2, h / 2);
+      c.beginPath();
+      c.moveTo(x + rr, y);
+      c.arcTo(x + w, y, x + w, y + h, rr);
+      c.arcTo(x + w, y + h, x, y + h, rr);
+      c.arcTo(x, y + h, x, y, rr);
+      c.arcTo(x, y, x + w, y, rr);
+      c.closePath();
+    }
+
+    function drawNeonBoundary(W, H, p, neon) {
+      const coords = state.coords;
+      if (!coords || coords.length < 2) return;
+
+      const scaleFactor = Math.min(W, H) / 720;
+      const pts = coords.map(([lng, lat]) => projectToCanvas(lng, lat));
+
+      // Tính tổng chiều dài đường viền trên màn hình
+      const segLens = [];
+      let totalLen = 0;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const d = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+        segLens.push(d);
+        totalLen += d;
+      }
+      if (totalLen <= 0.1) return;
+
+      const reveal=layerReveal('boundary');
+      const traceFrac=easeInOutCubic(reveal);
+      const fillAlpha=state.fillOpacity*easeOutCubic(clamp((reveal-.86)/.14,0,1));
+
+      const [r, g, b] = neon.rgb;
+      if (fillAlpha > 0.002) {
+        ctx.save();
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          if (i === 0) ctx.moveTo(pts[i].x, pts[i].y);
+          else ctx.lineTo(pts[i].x, pts[i].y);
+        }
+        ctx.closePath();
+        ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${fillAlpha.toFixed(3)})`;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      if (traceFrac <= 0.001) return;
+
+      // Tạo danh sách điểm theo traceFrac
+      const targetLen = totalLen * traceFrac;
+      const drawn = [pts[0]];
+      let acc = 0;
+      let headPt = pts[0];
+
+      for (let i = 0; i < segLens.length; i++) {
+        const sl = segLens[i];
+        if (acc + sl <= targetLen) {
+          drawn.push(pts[i + 1]);
+          headPt = pts[i + 1];
+          acc += sl;
+        } else {
+          const remain = targetLen - acc;
+          const t = sl > 0 ? remain / sl : 0;
+          headPt = {
+            x: lerp(pts[i].x, pts[i + 1].x, t),
+            y: lerp(pts[i].y, pts[i + 1].y, t),
+          };
+          drawn.push(headPt);
+          break;
+        }
+      }
+
+      const elapsed = (state.isPlaying || state.isRecording) ? p * state.duration : performance.now() / 1000;
+      const wScale = state.borderWidthScale * scaleFactor;
+      const pulse = state.neonFrequency > 0
+        ? 0.73 + 0.27 * Math.cos(elapsed * state.neonFrequency * 2 * Math.PI)
+        : 1;
+      const gScale = state.glowIntensity * pulse;
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+
+      const tracePath = () => {
+        ctx.beginPath();
+        for (let i = 0; i < drawn.length; i++) {
+          if (i === 0) ctx.moveTo(drawn[i].x, drawn[i].y);
+          else ctx.lineTo(drawn[i].x, drawn[i].y);
+        }
+      };
+
+      // Lớp 1: Hào quang tỏa rộng ngoài cùng
+      if (gScale > 0.01) {
+        tracePath();
+        ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${clamp(0.35 * gScale, 0, 0.85)})`;
+        ctx.lineWidth = 14 * wScale;
+        ctx.shadowColor = neon.hex;
+        ctx.shadowBlur = 28 * scaleFactor * gScale;
+        ctx.stroke();
+      }
+
+      // Lớp 2: Thân neon chính
+      tracePath();
+      ctx.strokeStyle = neon.hex;
+      ctx.lineWidth = 5.2 * wScale;
+      ctx.shadowColor = neon.hex;
+      ctx.shadowBlur = 14 * scaleFactor * gScale;
+      ctx.stroke();
+
+      // Lớp 3: Lõi trắng rực sáng bên trong
+      tracePath();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.0 * wScale;
+      ctx.shadowColor = '#ffffff';
+      ctx.shadowBlur = 6 * scaleFactor * gScale;
+      ctx.stroke();
+
+      // Đầu tia laser phát sáng khi đang chạy viền
+      if (traceFrac > 0.01 && traceFrac < 0.995) {
+        const rad = 18 * scaleFactor * Math.max(0.7, state.borderWidthScale);
+        const grad = ctx.createRadialGradient(headPt.x, headPt.y, 1, headPt.x, headPt.y, rad);
+        grad.addColorStop(0, 'rgba(255, 255, 255, 1)');
+        grad.addColorStop(0.35, `rgba(${r}, ${g}, ${b}, 0.95)`);
+        grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+        ctx.fillStyle = grad;
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.arc(headPt.x, headPt.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    function drawTitleOverlay(W, H, p, neon) {
+      if (!state.showTitle) return;
+      const title = (state.titleText || '').trim();
+      const subtitle = (state.subtitleText || '').trim();
+      if (!title && !subtitle) return;
+
+      let alpha = 1;
+      let slideY = 0;
+      if (state.isPlaying || state.isRecording) {
+        const reveal=layerStarts.title===0 ? 1 : layerReveal('title');
+        if(!reveal)return;
+        const t = easeOutCubic(reveal);
+        alpha = t;
+        slideY = (1 - t) * 26 * (Math.min(W, H) / 720);
+      }
+
+      const scaleFactor = Math.min(W, H) / 720;
+      let anchorY = H * 0.5;
+      if (state.titlePos === 'top') anchorY = H * 0.14;
+      else if (state.titlePos === 'bottom') anchorY = H * 0.84;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+
+      // Tự co giãn cỡ chữ chính nếu dài
+      const maxTextW = W * 0.84;
+      let mainSize = Math.round(40 * scaleFactor);
+      if (title) {
+        ctx.font = `900 ${mainSize}px Inter, sans-serif`;
+        while (ctx.measureText(title).width > maxTextW && mainSize > 18 * scaleFactor) {
+          mainSize -= 2;
+          ctx.font = `900 ${mainSize}px Inter, sans-serif`;
+        }
+      }
+
+      const subSize = Math.round(17 * scaleFactor);
+      const yMain = anchorY + slideY - (subtitle ? 12 * scaleFactor : 0);
+
+      // Vẽ bóng nền mềm phía sau chữ để đọc rõ trên mọi nền vệ tinh
+      const pillW = Math.min(W * 0.9, Math.max(
+        title ? ctx.measureText(title).width + 48 * scaleFactor : 0,
+        subtitle ? (() => { ctx.font = `600 ${subSize}px Inter, sans-serif`; return ctx.measureText(subtitle).width + 44 * scaleFactor; })() : 0
+      ));
+      const pillH = (title ? mainSize : 0) + (subtitle ? subSize + 18 * scaleFactor : 0) + 32 * scaleFactor;
+      const pillX = W / 2 - pillW / 2;
+      const pillY = anchorY + slideY - pillH / 2;
+
+      ctx.fillStyle = 'rgba(5, 8, 15, 0.62)';
+      ctx.strokeStyle = `rgba(${neon.rgb[0]}, ${neon.rgb[1]}, ${neon.rgb[2]}, 0.55)`;
+      ctx.lineWidth = 1.5 * scaleFactor;
+      roundRectPath(ctx, pillX, pillY, pillW, pillH, 16 * scaleFactor);
+      ctx.fill();
+      ctx.stroke();
+
+      // Vẽ tiêu đề chính với gradient kim loại nhẹ
+      if (title) {
+        ctx.font = `900 ${mainSize}px Inter, sans-serif`;
+        const grad = ctx.createLinearGradient(0, yMain - mainSize / 2, 0, yMain + mainSize / 2);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.55, '#f1f5f9');
+        grad.addColorStop(1, neon.soft);
+
+        ctx.shadowColor = 'rgba(0,0,0,0.85)';
+        ctx.shadowBlur = 14 * scaleFactor;
+        ctx.fillStyle = grad;
+        ctx.fillText(title, W / 2, yMain);
+      }
+
+      // Vẽ phụ đề nếu có
+      if (subtitle) {
+        ctx.font = `600 ${subSize}px Inter, sans-serif`;
+        ctx.shadowColor = 'rgba(0,0,0,0.9)';
+        ctx.shadowBlur = 8 * scaleFactor;
+        ctx.fillStyle = '#e2e8f0';
+        const ySub = title ? (yMain + mainSize * 0.62 + 8 * scaleFactor) : (anchorY + slideY);
+        ctx.fillText(subtitle, W / 2, ySub);
+      }
+
+      ctx.restore();
+    }
+
+    function drawLogoWatermark(W, H) {
+      const reveal=layerReveal("logo");
+      if (!state.logoImg||!reveal) return;
+      const img = state.logoImg;
+      if (!img.naturalWidth || !img.naturalHeight) return;
+
+      const minDim = Math.min(W, H);
+      const targetW = minDim * (state.logoSizePct / 100);
+      const targetH = targetW * (img.naturalHeight / img.naturalWidth);
+      const margin = minDim * 0.04;
+
+      let x = margin;
+      let y = margin;
+      if (state.logoPos === 'tr') { x = W - targetW - margin; y = margin; }
+      else if (state.logoPos === 'bl') { x = margin; y = H - targetH - margin; }
+      else if (state.logoPos === 'br') { x = W - targetW - margin; y = H - targetH - margin; }
+
+      ctx.save();
+      ctx.globalAlpha=reveal;
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 10;
+      ctx.drawImage(img, x, y, targetW, targetH);
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 8. VÒNG LẶP RENDER CHÍNH (60FPS)
+    // =========================================================================
+    function drawStudioFrame(){
+    if (gl && glCanvas) {
+      const W = compositeCanvas.width;
+      const H = compositeCanvas.height;
+      const neon = NEON_PRESETS[state.neonKey];
+      const scaleFactor = Math.min(W, H) / 720;
+
+      // 1. Render bản đồ 3D WebGL1 và copy sang Composite Canvas
+      renderWebGLMap();
+      ctx.clearRect(0, 0, W, H);
+      try {
+        ctx.drawImage(glCanvas, 0, 0, W, H);
+      } catch (err) {}
+
+      // 2. Lớp tối nền & Vignette điện ảnh
+      if (state.darken > 0.005) {
+        ctx.fillStyle = `rgba(3, 6, 14, ${state.darken.toFixed(2)})`;
+        ctx.fillRect(0, 0, W, H);
+      }
+      const vig = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.78);
+      vig.addColorStop(0, 'rgba(0,0,0,0)');
+      vig.addColorStop(1, 'rgba(2, 4, 10, 0.58)');
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, W, H);
+
+      // 3. Lớp khu phố phụ KML (nếu có)
+      drawNeonBoundary(W, H, state.progress, neon);
+      drawSubPolygons(scaleFactor);
+
+      // 5. 8 Trụ sở cơ quan KML (nếu bật)
+      drawConnectedRoutes(scaleFactor);
+      if(!state.isPlaying&&!state.isRecording)drawDraft(scaleFactor);
+      drawOfficeMarkers(scaleFactor, neon);
+
+      // 6. Tiêu đề & phụ đề tự chỉnh
+      drawTitleOverlay(W, H, state.progress, neon);
+
+      // 7. Logo / Watermark
+      drawLogoWatermark(W, H);
+      ctx.save();
+      const source = state.mapStyle === 'dark' ? '© CARTO · © OpenStreetMap contributors' : 'Imagery © Esri, Maxar, Earthstar Geographics and the GIS User Community';
+      ctx.font = '12px sans-serif';
+      ctx.textAlign = 'right';
+      const sourceWidth = ctx.measureText(source).width;
+      ctx.fillStyle = 'rgba(0,0,0,.68)';
+      ctx.fillRect(W - sourceWidth - 14, H - 22, sourceWidth + 14, 22);
+      ctx.fillStyle = '#fff';
+      ctx.fillText(source, W - 6, H - 7);
+      ctx.restore();
+    }
+    }
+
+    function startRenderLoop() {
+      function tick(now) {
+        if (state.isPlaying || state.isRecording) {
+          const elapsed = (now - state.startTime) / 1000;
+          const p = clamp(elapsed / state.duration, 0, 1);
+          state.progress = p;
+
+          // Kích hoạt SFX đúng mốc thời gian
+          if (!state.sfxFiredWhoosh && p >= 0.01) {
+            state.sfxFiredWhoosh = true;
+            playSfxWhoosh(activeAudioDest);
+          }
+          if (!state.sfxFiredBoom && p*100 >= Math.min(100,layerStarts.boundary+layerLengths.boundary)) {
+            state.sfxFiredBoom = true;
+            playSfxBoom(activeAudioDest);
+          }
+
+          if(!state.isRecording||!state.recordCameraManually)applyCameraTimeline(p);
+          updateTimelineUI(elapsed, p);
+
+          if (p >= 1) {
+            if (state.isRecording) {
+              finishRecording();
+            } else {
+              stopPreview();
+            }
+          }
+        }
+
+        drawStudioFrame();
+
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    }
+
+    // =========================================================================
+    // 9. XEM TRƯỚC & QUAY XUẤT VIDEO (WEBM / MP4 + AUDIO MIXING)
+    // =========================================================================
+    function updateTimelineUI(elapsedSec, p) {
+      const pct = Math.round(p * 100);
+      document.getElementById('layerTimeline').style.setProperty('--playhead',pct+'%');
+      document.getElementById('progressBar').style.width = `${pct}%`;
+
+      const fmt = (s) => {
+        const m = Math.floor(s / 60);
+        const sec = Math.floor(s % 60);
+        return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
+      };
+      document.getElementById('timeLabel').textContent = `${fmt(elapsedSec)} / ${fmt(state.duration)}`;
+
+      let phase = 'Sẵn sàng quay video';
+      if (state.isPlaying || state.isRecording) {
+        if (cameraKeyframes.mode==='orbit'&&(!state.isRecording||!state.recordCameraManually)) phase = 'Đang xoay 3D Orbit…';
+        else if (p < 0.2) phase = '1/3 • Camera 3D zoom-in...';
+        else if (p < 0.7) phase = '2/3 • Tia laser vẽ viền Neon...';
+        else phase = '3/3 • Khép kín & Xoay 3D Orbit...';
+      }
+      document.getElementById('phaseLabel').textContent = phase;
+
+      if (state.isRecording) {
+        document.getElementById('overlayPercent').textContent = `${pct}%`;
+        document.getElementById('overlayTime').textContent = `${elapsedSec.toFixed(1)}s / ${state.duration.toFixed(1)}s`;
+      }
+    }
+
+    function togglePreview() {
+      if (state.isRecording) return;
+      if (state.isPlaying) {
+        stopPreview();
+      } else {
+        state.isPlaying = true;
+        state.progress = 0;
+        state.sfxFiredWhoosh = false;
+        state.sfxFiredBoom = false;
+        prepareCameraRun();
+        state.startTime = performance.now();
+        activeAudioDest = null;
+        startBgAudioPlayback(null, state.duration);
+        document.getElementById('textPreview').textContent = 'Dừng xem trước';
+      }
+    }
+
+    function stopPreview() {
+      state.isPlaying = false;
+      const start=orbitRunStart;
+      orbitRunStart=null;
+      state.progress = 0;
+      stopBgAudioPlayback();
+      document.getElementById('textPreview').textContent = 'Xem trước';
+      updateTimelineUI(0, 0);
+      if(start)applySavedCamera(start,start,0);
+      else resetCameraView();
+    }
+
+    function pickSupportedMimeType(hasAudio) {
+      const candidates = hasAudio
+        ? [
+            'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
+            'video/webm',
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4'
+          ]
+        : [
+            'video/webm;codecs=vp9',
+            'video/webm;codecs=vp8',
+            'video/webm',
+            'video/mp4'
+          ];
+      for (const mime of candidates) {
+        if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
+          return mime;
+        }
+      }
+      return '';
+    }
+
+    function startVideoExport() {
+      if (state.isRecording) return;
+      hideDiagnostic();
+
+      if (typeof MediaRecorder === 'undefined') {
+        showDiagnostic('Trình duyệt hiện tại không hỗ trợ MediaRecorder để xuất video. Hãy thử mở bằng Chrome hoặc Edge mới nhất.');
+        return;
+      }
+
+      // Kiểm tra canvas có bị khóa CORS không trước khi quay
+      try {
+        compositeCanvas.toDataURL('image/png');
+      } catch (err) {
+        showDiagnostic('Canvas bị chặn bảo mật CORS khi đọc khung hình. Hãy chuyển sang nền "Bản đồ tối" hoặc tải lại trang.');
+        return;
+      }
+
+      if (state.isPlaying) stopPreview();
+
+      try {
+        const fps = Number(document.getElementById('exportFps').value);
+        const videoStream = compositeCanvas.captureStream(fps);
+        let finalStream = videoStream;
+        let hasAudioTrack = false;
+        activeAudioDest = null;
+
+        // Trộn âm thanh (SFX hoặc nhạc nền) vào luồng xuất video
+        if (state.enableSfx || state.bgAudioBuffer) {
+          try {
+            const ac = ensureAudioContext();
+            if (ac && typeof ac.createMediaStreamDestination === 'function') {
+              activeAudioDest = ac.createMediaStreamDestination();
+              const audioTracks = activeAudioDest.stream.getAudioTracks();
+              if (audioTracks.length > 0) {
+                finalStream = new MediaStream([...videoStream.getVideoTracks(), ...audioTracks]);
+                hasAudioTrack = true;
+              }
+            }
+          } catch (audioErr) {
+            console.warn('Bỏ qua audio track khi quay:', audioErr);
+            activeAudioDest = null;
+          }
+        }
+
+        const mimeType = pickSupportedMimeType(hasAudioTrack);
+        const bps = state.quality === '1080p' ? 10_000_000 : 6_000_000;
+        const options = mimeType ? { mimeType, videoBitsPerSecond: bps } : { videoBitsPerSecond: bps };
+
+        recordedChunks = [];
+        recordingAborted = false;
+        mediaRecorder = new MediaRecorder(finalStream, options);
+
+        mediaRecorder.ondataavailable = (e) => {
+          if (e.data && e.data.size > 0) recordedChunks.push(e.data);
+        };
+
+        mediaRecorder.onerror = (e) => {
+          console.error('MediaRecorder error:', e);
+          cancelRecording();
+          showDiagnostic('Lỗi trong quá trình ghi hình: ' + (e.error?.message || 'Không rõ nguyên nhân'));
+        };
+
+        mediaRecorder.onstop = () => {
+          stopBgAudioPlayback();
+          activeAudioDest = null;
+          document.getElementById('recordingOverlay').classList.add('hidden');
+          document.getElementById('textRecord').textContent = 'Quay & Xuất Video';
+          state.isRecording = false;
+          orbitRunStart=null;
+
+          if (recordingAborted) {
+            showToast('Đã hủy quá trình quay video.', 'info');
+            updateTimelineUI(0, 0);
+            resetCameraView();
+            return;
+          }
+
+          if (!recordedChunks.length) {
+            showDiagnostic('Không thu được dữ liệu video (0 bytes). Hãy thử giảm xuống HD 720p và quay lại.');
+            return;
+          }
+
+          const finalMime = mediaRecorder.mimeType || mimeType || 'video/webm';
+          const ext = finalMime.includes('mp4') ? 'mp4' : 'webm';
+          const blob = new Blob(recordedChunks, { type: finalMime });
+
+          if (state.lastVideoUrl) URL.revokeObjectURL(state.lastVideoUrl);
+          state.lastVideoUrl = URL.createObjectURL(blob);
+          state.lastVideoExt = ext;
+
+          const sizeMB = (blob.size / (1024 * 1024)).toFixed(2);
+          const { w, h } = getTargetResolution();
+          document.getElementById('resultMetaText').textContent =
+            `${ext.toUpperCase()} • ${w}×${h} • ${sizeMB} MB${hasAudioTrack ? ' • Có âm thanh' : ''}`;
+
+          const player = document.getElementById('resultVideoPlayer');
+          player.src = state.lastVideoUrl;
+
+          const dlBtn = document.getElementById('manualDownloadBtn');
+          dlBtn.href = state.lastVideoUrl;
+          dlBtn.download = `phuong-cau-ong-lanh-${state.quality}.${ext}`;
+
+          document.getElementById('btnReopenResult').classList.remove('hidden');
+          openResultModal();
+          showToast(`Xuất video thành công (${sizeMB} MB)!`, 'success');
+        };
+
+        state.recordCameraManually = document.getElementById("manualRecordingCamera").checked;
+        state.isRecording = true;
+        state.progress = 0;
+        state.sfxFiredWhoosh = false;
+        state.sfxFiredBoom = false;
+        prepareCameraRun();
+        drawStudioFrame();
+        state.startTime = performance.now();
+
+        document.getElementById('manualCameraHint').classList.toggle('hidden',!state.recordCameraManually);
+        document.getElementById('recordingOverlay').classList.remove('hidden');
+        document.getElementById('textRecord').textContent = 'Đang quay...';
+
+        mediaRecorder.start(250);
+        startBgAudioPlayback(activeAudioDest, state.duration);
+      } catch (err) {
+        console.error(err);
+        state.isRecording = false;
+        orbitRunStart=null;
+        showDiagnostic('Không thể bắt đầu quay video: ' + err.message);
+      }
+    }
+
+    function finishRecording() {
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      }
+    }
+
+    function cancelRecording() {
+      recordingAborted = true;
+      if (mediaRecorder && mediaRecorder.state === 'recording') {
+        mediaRecorder.stop();
+      } else {
+        state.isRecording = false;
+        stopBgAudioPlayback();
+        document.getElementById('recordingOverlay').classList.add('hidden');
+        document.getElementById('textRecord').textContent = 'Quay & Xuất Video';
+      }
+    }
+
+    function openResultModal() {
+      if (!state.lastVideoUrl) return;
+      document.getElementById('resultModal').classList.remove('hidden');
+    }
+
+    function closeResultModal() {
+      document.getElementById('resultModal').classList.add('hidden');
+    }
+
+    function openVideoInNewTab() {
+      if (!state.lastVideoUrl) return;
+      window.open(state.lastVideoUrl, '_blank', 'noopener,noreferrer');
+    }
+
+    // =========================================================================
+    // 10. HÀM ĐIỀU KHIỂN GIAO DIỆN & NHẬP FILE (KML / LOGO / NHẠC NỀN)
+    // =========================================================================
+    function applyCanvasResolution() {
+      const { w: W, h: H } = getTargetResolution();
+      document.getElementById('resLabel').textContent = `${W} × ${H}`;
+      compositeCanvas.width = W;
+      compositeCanvas.height = H;
+      if (glCanvas && gl) {
+        glCanvas.width = W;
+        glCanvas.height = H;
+        updateCameraMatrix();
+      }
+    }
+
+    function setAspectRatio(ratio) {
+      if (state.isRecording) return;
+      state.aspectRatio = ratio;
+      const stage = document.getElementById('stageContainer');
+      stage.classList.toggle('stage-9-16', ratio === '9:16');
+      stage.classList.toggle('stage-16-9', ratio === '16:9');
+
+      setActivePair('btnRatio916', 'btnRatio169', ratio === '9:16');
+      applyCanvasResolution();
+      resetCameraView();
+    }
+
+    function setQuality(q) {
+      if (state.isRecording) return;
+      state.quality = q;
+      setActivePair('btnQual720', 'btnQual1080', q === '720p');
+      applyCanvasResolution();
+      showToast(q === '1080p' ? 'Đã chuyển sang chất lượng Full HD 1080p!' : 'Đã chuyển sang chất lượng HD 720p.', 'info');
+    }
+
+    function setMapStyle(styleKey) {
+      if (state.isRecording) return;
+      state.mapStyle = styleKey;
+      setActivePair('btnStyleEsri', 'btnStyleDark', styleKey === 'esri');
+      loadTileLayers(styleKey);
+    }
+
+    function setActivePair(idA, idB, isA) {
+      const onCls = ['bg-orange-500/15', 'border-orange-500', 'text-orange-200'];
+      const offCls = ['bg-slate-900/70', 'border-slate-700', 'text-slate-300'];
+      const elA = document.getElementById(idA);
+      const elB = document.getElementById(idB);
+      elA.classList.remove(...(isA ? offCls : onCls));
+      elA.classList.add(...(isA ? onCls : offCls));
+      elB.classList.remove(...(isA ? onCls : offCls));
+      elB.classList.add(...(isA ? offCls : onCls));
+    }
+
+    function setNeonColor(key) {
+      state.neonKey = key;
+      document.querySelectorAll('.neon-btn').forEach((btn) => {
+        const active = btn.id === `neon-${key}`;
+        btn.classList.toggle('bg-orange-500/15', active);
+        btn.classList.toggle('border-orange-500', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('bg-slate-900/70', !active);
+        btn.classList.toggle('border-slate-700', !active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+    }
+
+    function setTitlePos(pos) {
+      state.titlePos = pos;
+      document.querySelectorAll('.tpos-btn').forEach((btn) => {
+        const active = btn.id === `tpos-${pos}`;
+        btn.classList.toggle('bg-orange-500/15', active);
+        btn.classList.toggle('border-orange-500', active);
+        btn.classList.toggle('text-orange-200', active);
+        btn.classList.toggle('bg-slate-900/70', !active);
+        btn.classList.toggle('border-slate-700', !active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+    }
+
+    function setLogoPos(pos) {
+      state.logoPos = pos;
+      document.querySelectorAll('.lpos-btn').forEach((btn) => {
+        const active = btn.id === `lpos-${pos}`;
+        btn.classList.toggle('bg-orange-500/15', active);
+        btn.classList.toggle('border-orange-500', active);
+        btn.classList.toggle('text-orange-200', active);
+        btn.classList.toggle('bg-slate-900/70', !active);
+        btn.classList.toggle('border-slate-700', !active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+    }
+
+    function removeLogo() {
+      state.logoImg = null;
+      document.getElementById('logoFileInput').value = '';
+      document.getElementById('logoBtnText').textContent = 'Tải ảnh Logo (PNG/JPG)';
+      document.getElementById('logoControls').classList.add('hidden');
+      document.getElementById('btnRemoveLogo').classList.add('hidden');
+    }
+
+    function removeAudio() {
+      stopBgAudioPlayback();
+      state.bgAudioBuffer = null;
+      state.bgAudioName = '';
+      document.getElementById('audioFileInput').value = '';
+      document.getElementById('audioBtnText').textContent = 'Tải nhạc nền (MP3/WAV)';
+      document.getElementById('audioVolBox').classList.add('hidden');
+      document.getElementById('btnRemoveAudio').classList.add('hidden');
+    }
+
+    function setDuration(sec) {
+      const input = document.getElementById('customDuration');
+      if (state.isRecording) { input.value = state.duration; return; }
+      if (!Number.isInteger(sec) || sec < 1 || sec > 120) {
+        input.value = state.duration;
+        showToast('Nhập thời lượng từ 1 đến 120 giây.', 'error');
+        return;
+      }
+      if (state.isPlaying) stopPreview();
+      state.duration = sec;
+      input.value = sec;
+      updateLayerTimingLabels();
+      document.querySelectorAll('.dur-btn').forEach((btn) => {
+        const active = btn.id === `dur-${sec}`;
+        btn.classList.toggle('bg-orange-500/15', active);
+        btn.classList.toggle('border-orange-500', active);
+        btn.classList.toggle('text-orange-200', active);
+        btn.classList.toggle('bg-slate-900/70', !active);
+        btn.classList.toggle('border-slate-700', !active);
+        btn.classList.toggle('text-slate-300', !active);
+      });
+      updateTimelineUI(0, 0);
+    }
+
+    function resetCameraView() {
+      if (state.isPlaying || state.isRecording) return;
+      const isPortrait = state.aspectRatio === '9:16';
+      camState.center = state.center.slice();
+      camState.zoom = projectZoom ?? 15.85;
+      camState.pitch = state.targetPitch;
+      camState.bearing = -15;
+      updateCameraMatrix();
+    }
+
+    function resetDefaultKML() {
+      if (editorProject) {
+        applyEditorProject(editorProject);
+        loadTileLayers(state.mapStyle);
+        resetCameraView();
+        return;
+      }
+      state.coords = WARD_COORDS.slice();
+      state.subPolygons = [];
+      state.neighborhoodNames = [];
+      state.kmlHouseholdCounts = {};
+      state.kmlNeighborhoodColors = {};
+      document.getElementById("neighborhoodPalette").dispatchEvent(new Event("refreshpalette"));
+      updateNeighborhoodDataStatus();
+      state.center = computeCenter(state.coords);
+      document.getElementById('vertexBadge').textContent = `${state.coords.length} đỉnh KML`;
+      document.getElementById('btnResetKml').classList.add('hidden');
+      document.getElementById('subPolyToggleRow').classList.add('hidden');
+      loadTileLayers(state.mapStyle);
+      resetCameraView();
+      showToast('Đã khôi phục ranh giới Phường Cầu Ông Lãnh mặc định.', 'info');
+    }
+
+    function parseKMLCoordinates(str) {
+      const pts = [];
+      const tokens = str.trim().split(/\s+/);
+      for (const tk of tokens) {
+        const parts = tk.split(',');
+        if (parts.length >= 2) {
+          const lng = parseFloat(parts[0]);
+          const lat = parseFloat(parts[1]);
+          if (Number.isFinite(lng) && Number.isFinite(lat)) pts.push([lng, lat]);
+        }
+      }
+      return pts;
+    }
+
+    function showDiagnostic(msg) {
+      document.getElementById('diagnosticText').textContent = msg;
+      document.getElementById('diagnosticBox').classList.remove('hidden');
+    }
+
+    function hideDiagnostic() {
+      document.getElementById('diagnosticBox').classList.add('hidden');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        success: 'bg-emerald-950/90 border-emerald-500/60 text-emerald-200',
+        error: 'bg-red-950/90 border-red-500/60 text-red-200',
+        info: 'bg-slate-900/95 border-slate-700 text-slate-200',
+      };
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-md transition-opacity duration-300 ${colors[type] || colors.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 320); }, 3200);
+    }
+
+    function bindEvents() {
+      document.getElementById('nameSize').addEventListener('input',event=>{
+        state.neighborhoodStyle.nameSize=event.target.valueAsNumber;
+        document.getElementById('nameSizeValue').textContent=event.target.value+' px';
+      });
+      bindCameraKeyframes();
+      bindLayerTimeline();
+      for(const [id,key,numeric] of [
+        ['neighborhoodColor','color',false],['neighborhoodWidth','width',true],
+        ['neighborhoodGlow','glow',true],['neighborhoodFill','fill',true],
+        ['neighborhoodNames','names',false],['neighborhoodFrequency','frequency',true]
+      ]){
+        const control=document.getElementById(id);
+        control.addEventListener('input',()=>{state.neighborhoodStyle[key]=numeric?Number(control.value):control.value;});
+      }
+      bindNeighborhoodPalette();
+      bindHouseholdCounts();
+      const customDuration = document.getElementById('customDuration');
+      customDuration.addEventListener('change', () => setDuration(customDuration.valueAsNumber));
+      const neonFrequency = document.getElementById('neonFrequency');
+      neonFrequency.addEventListener('change', () => { state.neonFrequency = Number(neonFrequency.value); });
+      // Sliders Neon
+      document.getElementById('widthSlider').addEventListener('input', (e) => {
+        state.borderWidthScale = parseFloat(e.target.value);
+        document.getElementById('widthVal').textContent = `${state.borderWidthScale.toFixed(1)}×`;
+      });
+      document.getElementById('glowSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.glowIntensity = v / 100;
+        document.getElementById('glowVal').textContent = `${v}%`;
+      });
+      document.getElementById('fillSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.fillOpacity = v / 100;
+        document.getElementById('fillVal').textContent = `${v}%`;
+      });
+
+      // Sliders Camera & Nền
+      document.getElementById('pitchSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.targetPitch = v;
+        document.getElementById('pitchVal').textContent = `${v}°`;
+        if (!state.isPlaying && !state.isRecording) {
+          camState.pitch = v;
+          updateCameraMatrix();
+        }
+      });
+      document.getElementById('darkenSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.darken = v / 100;
+        document.getElementById('darkenVal').textContent = `${v}%`;
+      });
+
+      // Tiêu đề & phụ đề
+      document.getElementById('toggleTitle').addEventListener('change', (e) => {
+        state.showTitle = e.target.checked;
+        document.getElementById('titleInputsBox').classList.toggle('opacity-40', !state.showTitle);
+        document.getElementById('titleInputsBox').classList.toggle('pointer-events-none', !state.showTitle);
+      });
+      document.getElementById('titleInput').addEventListener('input', (e) => {
+        state.titleText = e.target.value;
+      });
+      document.getElementById('subtitleInput').addEventListener('input', (e) => {
+        state.subtitleText = e.target.value;
+      });
+
+      // Orbit, SFX, KML Layers
+      document.getElementById('toggleOrbit').addEventListener('change', (e) => {
+        state.enableOrbit = e.target.checked;
+      });
+      document.getElementById('toggleSfx').addEventListener('change', (e) => {
+        state.enableSfx = e.target.checked;
+      });
+      document.getElementById('toggleOffices').addEventListener('change', (e) => {
+        state.showOffices = e.target.checked;
+      });
+      document.getElementById('toggleSubPolys').addEventListener('change', (e) => {
+        state.showSubPolys = e.target.checked;
+        updateNeighborhoodDataStatus();
+      });
+
+      // Logo upload & size
+      document.getElementById('logoFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            state.logoImg = img;
+            document.getElementById('logoBtnText').textContent = `Logo: ${file.name}`;
+            document.getElementById('logoControls').classList.remove('hidden');
+            document.getElementById('btnRemoveLogo').classList.remove('hidden');
+            showToast('Đã chèn Logo lên khung hình video!', 'success');
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById('logoSizeSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.logoSizePct = v;
+        document.getElementById('logoSizeVal').textContent = `${v}%`;
+      });
+
+      // Audio upload & volume
+      document.getElementById('audioFileInput').addEventListener('change', async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+          const ac = ensureAudioContext();
+          if (!ac) throw new Error('Trình duyệt không hỗ trợ Web Audio API.');
+          const arrBuf = await file.arrayBuffer();
+          const decoded = await ac.decodeAudioData(arrBuf);
+          state.bgAudioBuffer = decoded;
+          state.bgAudioName = file.name;
+          document.getElementById('audioBtnText').textContent = `Nhạc: ${file.name}`;
+          document.getElementById('audioVolBox').classList.remove('hidden');
+          document.getElementById('btnRemoveAudio').classList.remove('hidden');
+          showToast('Đã nạp nhạc nền! Nhạc sẽ tự động trộn khi xuất video.', 'success');
+        } catch (err) {
+          showToast('Không thể đọc file âm thanh này. Hãy thử file MP3 hoặc WAV.', 'error');
+        }
+      });
+
+      document.getElementById('audioVolSlider').addEventListener('input', (e) => {
+        const v = Number(e.target.value);
+        state.bgAudioVolume = v / 100;
+        document.getElementById('audioVolVal').textContent = `${v}%`;
+      });
+
+      // Nhập file KML (hỗ trợ cả ranh giới chính + 18 khu phố)
+      document.getElementById('kmlFileInput').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const doc = new DOMParser().parseFromString(reader.result, 'text/xml');
+            const polys=Array.from(doc.getElementsByTagNameNS('*','Polygon')).flatMap(polygon=>{
+              const ring=polygon.getElementsByTagNameNS('*','outerBoundaryIs')[0];
+              return Array.from(ring?.getElementsByTagNameNS('*','coordinates')??[]);
+            });
+            if (!polys.length) {
+              showToast('Không tìm thấy đa giác ranh giới trong file KML.', 'error');
+              return;
+            }
+            const styleColor=kmlStyleReader(doc);
+            const parsedList = polys.map(el=>{
+              let place=el.parentElement;
+              while(place&&place.localName!=='Placemark')place=place.parentElement;
+              const name=Array.from(place?.children??[]).find(child=>child.localName==='name')?.textContent?.trim()??'';
+              const label=splitNeighborhoodLabel(name);
+              return {coords:parseKMLCoordinates(el.textContent||''),name:label.name,households:label.count??readKmlHouseholdCount(place),color:styleColor(place)};
+            }).filter(p=>p.coords.length>=3);
+            if (!parsedList.length) {
+              showToast('Tọa độ trong file KML không hợp lệ.', 'error');
+              return;
+            }
+
+            const isNeighborhood = record => neighborhoodNumber(record.name)!==null;
+            const main = parsedList.find(record=>!isNeighborhood(record));
+            const neighborhoods = parsedList.filter(record=>record!==main);
+            state.coords = main?.coords??[];
+            state.subPolygons = neighborhoods.map(record=>record.coords);
+            state.neighborhoodNames = neighborhoods.map(record=>record.name);
+            state.kmlHouseholdCounts={};
+            state.kmlNeighborhoodColors={};
+            state.useCommonNeighborhoodColor=false;
+            for(const record of neighborhoods){
+              const number=neighborhoodNumber(record.name);
+              if(number!==null&&record.households!==null)state.kmlHouseholdCounts[number]=record.households;
+              if(number!==null&&record.color)state.kmlNeighborhoodColors[number]=record.color;
+            }
+
+            document.getElementById("neighborhoodPalette").dispatchEvent(new Event("refreshpalette"));
+            state.showSubPolys = true;
+            document.getElementById('toggleSubPolys').checked = true;
+            updateNeighborhoodDataStatus();
+            state.center = computeCenter((main ? [main] : neighborhoods).flatMap(record=>record.coords));
+
+            document.getElementById('vertexBadge').textContent = `${state.coords.length} đỉnh KML`;
+            document.getElementById('btnResetKml').classList.remove('hidden');
+
+            if (state.subPolygons.length > 0) {
+              document.getElementById('subPolyLabel').textContent = `Hiện ${state.subPolygons.length} khu phố phụ (KML)`;
+              document.getElementById('subPolyToggleRow').classList.remove('hidden');
+            } else {
+              document.getElementById('subPolyToggleRow').classList.add('hidden');
+            }
+
+            loadTileLayers(state.mapStyle);
+            resetCameraView();
+            showToast(`Đã nạp KML (${state.coords.length} đỉnh chính${state.subPolygons.length ? ` + ${state.subPolygons.length} khu phố` : ''})!`, 'success');
+          } catch (err) {
+            showToast('Lỗi đọc file KML: ' + err.message, 'error');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+    }
+
+    function readEditorProject() {
+      try {
+        const payload = JSON.parse(sessionStorage.getItem('studio-video-project-v1'));
+        if (!Array.isArray(payload?.items) || !payload.items.length) return null;
+        const position = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 90 && Math.abs(p[1]) <= 180;
+        const records = payload.items.filter(item => {
+          if (!item || !Array.isArray(item.points) || !item.points.every(position)) return false;
+          const count = item.points.length;
+          if (item.type === 'area') return count >= 3;
+          if (item.type === 'line') return count >= 2;
+          return ['marker','label'].includes(item.type) && count === 1;
+        }).map(item => ({
+          type:item.type, coords:item.points.map(([lat,lng])=>[lng,lat]),
+          name:String(item.name || '').slice(0,100), showName:item.showName === true,
+          color:/^#[a-f0-9]{6}$/i.test(item.color) ? item.color : '#00f0ff',
+          width:Number.isFinite(item.width) ? clamp(item.width,1,12) : 3,
+          neon:item.neon === true
+        }));
+        if (!records.length) return null;
+        const areas = records.filter(record=>record.type==='area');
+        const routes = records.filter(record=>record.type==='line');
+        const markers = records.filter(record=>['marker','label'].includes(record.type)).map(record=>({
+          name:record.showName||record.type==='label'?record.name:'',
+          lng:record.coords[0][0],lat:record.coords[0][1],color:record.color
+        }));
+        const [lng,lat] = position(payload.view?.center) ? [payload.view.center[1],payload.view.center[0]] : computeCenter(records.flatMap(record=>record.coords));
+        const zoom = Number.isFinite(payload.view?.zoom) ? clamp(payload.view.zoom,2,18) : 15;
+        return {areas,routes,markers,center:[lng,lat],zoom};
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function applyEditorProject(project) {
+      state.coords = project.areas[0]?.coords ?? [];
+      state.subPolygons = project.areas.slice(1).map(area=>area.coords);
+      state.neighborhoodNames = project.areas.slice(1).map(area=>area.name);
+      updateNeighborhoodDataStatus();
+      state.center = project.center.slice();
+      projectZoom = project.zoom;
+      state.showOffices = project.markers.length > 0;
+      document.getElementById('toggleOffices').checked = state.showOffices;
+      document.getElementById('toggleOffices').previousElementSibling.textContent = 'Hiện ghim và nhãn dự án';
+      document.getElementById('subPolyToggleRow').classList.toggle('hidden',!state.subPolygons.length);
+      document.getElementById('subPolyLabel').textContent = 'Hiện vùng vẽ bổ sung';
+      document.getElementById('vertexBadge').textContent = state.coords.length + ' đỉnh ranh';
+      document.getElementById('editorTransferStatus').textContent = 'Từ bản đồ vẽ · '+project.areas.length+' vùng · '+project.routes.length+' tuyến · '+project.markers.length+' ghim và nhãn';
+    }
+
+    function drawConnectedRoutes(scaleFactor) {
+      if (!editorProject) return;
+      const reveal = layerReveal('routes');
+      if (!reveal) return;
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineCap = 'round';
+      for (const route of editorProject.routes) {
+        const end = reveal * (route.coords.length - 1);
+        const last = Math.floor(end);
+        const pts = route.coords.slice(0,last+1);
+        if(last < route.coords.length-1) {
+          const a=route.coords[last], b=route.coords[last+1], fraction=end-last;
+          pts.push([lerp(a[0],b[0],fraction),lerp(a[1],b[1],fraction)]);
+        }
+        ctx.beginPath();
+        pts.forEach(([lng,lat],index)=>{
+          const point=projectToCanvas(lng,lat);
+          if(index===0)ctx.moveTo(point.x,point.y);else ctx.lineTo(point.x,point.y);
+        });
+        ctx.strokeStyle=route.color;
+        ctx.lineWidth=route.width*scaleFactor;
+        ctx.shadowColor=route.color;
+        ctx.shadowBlur=route.neon?8*scaleFactor:0;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Khởi chạy ứng dụng
+    window.addEventListener('DOMContentLoaded', () => {
+      bindEvents();
+      editorProject = readEditorProject();
+      if (editorProject) applyEditorProject(editorProject);
+      initMap();
+    });
+  </script>
+<script src="./studio-drawing.js"></script>
+</body>
+</html>

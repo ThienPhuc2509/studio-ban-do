@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio Bản Đồ</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.css">
+<script defer src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.6.1/dist/maplibre-gl.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111517;color:#edf3ef;font:15px system-ui,sans-serif}header,footer,.row{display:flex;align-items:center;gap:8px}header{padding:12px 16px;justify-content:space-between;border-bottom:1px solid #303836;flex-wrap:wrap}.brand{display:flex;align-items:center;gap:10px;font-weight:750;font-size:19px}.logo{background:#c8f484;color:#192617;border-radius:8px;padding:6px 9px}.workspace{display:grid;grid-template-columns:230px minmax(0,1fr) 250px;height:calc(100dvh - 105px);min-height:430px}aside{padding:16px;background:#171d1f;overflow:auto}aside:first-child{border-right:1px solid #303836}aside:last-child{border-left:1px solid #303836}h2{font-size:13px;letter-spacing:.09em;color:#a3b4ab;margin:0 0 12px;text-transform:uppercase}h2:not(:first-child){margin-top:24px}button,input,select{font:inherit;color:inherit;border:1px solid #394541;border-radius:8px;background:#222a2a;padding:8px 10px}button{cursor:pointer}button:hover{background:#303d37}button:disabled{opacity:.45;cursor:default}.accent,button.active{background:#c8f484;color:#182518;border-color:#c8f484;font-weight:650}.tools{display:grid;gap:7px}.tools button{text-align:left}.detail label{display:grid;gap:6px;margin-bottom:12px}.detail input,.detail select,aside select{width:100%}input[type=color]{height:38px}#map{height:100%;background:#263837}main{position:relative;min-width:0;min-height:320px}.hud{position:absolute;z-index:500;left:50%;top:15px;transform:translateX(-50%);border-radius:9px;padding:7px 10px;background:#141b1bea;max-width:85%;width:max-content;color:#f2f7ec;pointer-events:none;text-align:center}.finish{position:absolute;z-index:500;bottom:35px;left:50%;transform:translateX(-50%)}.finish[hidden]{display:none}footer{height:43px;padding:0 16px;color:#a8b9af;justify-content:space-between;font-size:13px}.layer{display:block;width:100%;text-align:left;margin:0 0 6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.muted{color:#a8b9af;font-size:14px;line-height:1.5}.tag{border:0!important;border-radius:6px!important;background:#151c1b!important;color:white!important;font:650 13px system-ui!important}.pin{border:2px solid white;border-radius:50%;box-shadow:0 2px 5px #0008}.danger{color:#ffafab}.detail[hidden],.detail [hidden]{display:none}.actions{flex-wrap:wrap}#keyList{margin-top:8px}
+@media(max-width:850px){.workspace{grid-template-columns:175px minmax(0,1fr) 190px}aside{padding:10px}}@media(max-width:660px){.workspace{height:auto;grid-template-columns:1fr 1fr}.workspace main{grid-column:1/-1;grid-row:1;height:56dvh}.workspace aside{min-height:190px}.brand{font-size:17px}footer{gap:10px}header .actions{gap:5px}}
+dialog{width:min(420px,calc(100% - 24px));border:1px solid #394541;border-radius:14px;background:#171d1f;color:#edf3ef;padding:20px}dialog::backdrop{background:#0009}dialog h2{font-size:18px;color:inherit;text-transform:none;letter-spacing:0}dialog select,dialog progress{width:100%;margin:6px 0 12px}dialog .row{justify-content:flex-end}dialog [hidden]{display:none}
+.terrain{position:absolute;inset:0;z-index:600}.terrain[hidden],.terrainControls[hidden]{display:none}.terrainControls{position:absolute;top:12px;left:12px;z-index:601;display:flex;gap:8px}.terrain-pin{width:25px;height:33px;background:var(--pin-color);clip-path:polygon(50% 100%,9% 59%,0 40%,4% 23%,16% 9%,33% 1%,50% 0,67% 1%,84% 9%,96% 23%,100% 40%,91% 59%)}.terrain-pin::before{content:"";display:block;width:18px;height:18px;margin:4px auto;border-radius:50%;background:#fff}.terrain-label{background:#182321e8;color:#fff;padding:5px 9px;border-radius:4px;border:1px solid #c4b28c;font-size:13px;font-weight:650;white-space:nowrap}.terrain .maplibregl-ctrl-attrib{color:#222}
+</style></head><body>
+<header><div class="brand"><span class="logo" aria-hidden="true">◇</span> Studio Bản Đồ</div><div class="row actions"><button id="undo" title="Ctrl+Z">Hoàn tác</button><button id="import">Mở dự án</button><button id="save">Lưu dự án</button><button id="export">Xuất GeoJSON</button><button class="accent" id="video">Tạo video</button><button id="openVideoStudio">Studio video nâng cao</button><input id="file" type="file" accept=".json,.geojson,application/json,application/geo+json" hidden></div></header>
+<div class="workspace">
+<aside><h2>Công cụ vẽ</h2><div class="tools" id="tools"><button data-mode="select" class="active">↖ &nbsp; Chọn và di chuyển</button><button data-mode="line">⌁ &nbsp; Vẽ tuyến đường</button><button data-mode="area">⬡ &nbsp; Khoanh vùng</button><button data-mode="marker">● &nbsp; Ghim địa điểm</button><button data-mode="label">Aa &nbsp; Thêm nhãn</button></div>
+<h2>Nền bản đồ</h2><select id="base" aria-label="Nền bản đồ"><option value="street">Đường phố</option><option value="satellite">Ảnh vệ tinh</option></select><p><button id="home">Về Cầu Ông Lãnh</button></p><p><button id="openTerrain">Xem bản đồ 3D</button></p>
+<h2>Chuyển động camera</h2><div class="row actions"><button id="capture">Lưu góc nhìn</button><button id="play" disabled>Phát thử</button><button id="clearKeys" disabled>Xóa góc</button></div><div id="keyList" class="muted"></div></aside>
+<main><div id="map" aria-label="Bản đồ tương tác"></div><div id="terrainMap" class="terrain" hidden aria-label="Bản đồ vệ tinh 3D"></div><div id="terrainControls" class="terrainControls" hidden><button id="closeTerrain">Về bản đồ vẽ</button><button id="resetTerrain">Về khu vực vẽ</button><button id="overviewTerrain">Toàn cảnh khu vực</button></div><div id="hint" class="hud" role="status">Chọn công cụ để bắt đầu vẽ</div><div id="finish" class="finish row" hidden><button id="cancel">Hủy</button><button id="complete" class="accent">Hoàn tất</button></div></main>
+<aside><h2>Đối tượng</h2><div id="layers"></div><h2>Thuộc tính</h2><p id="empty" class="muted">Chọn một đối tượng để đổi tên, màu hoặc chỉnh vị trí.</p><div class="detail" id="detail" hidden><label>Tên hiển thị<input id="name" maxlength="100"></label><label>Màu<input type="color" id="color"></label><label id="widthField">Độ dày nét<input id="width" type="range" min="1" max="12"></label><div id="neonFields"><label><span><input style="width:auto" type="checkbox" id="neon"> Viền neon</span></label><label id="glowField">Độ phát sáng<input id="glow" type="range" min="3" max="24" value="10"></label></div><label><span><input style="width:auto" type="checkbox" id="showName"> Hiện tên trên bản đồ</span></label><p class="muted">Kéo các chấm trắng trên bản đồ để chỉnh vị trí.</p><button id="remove" class="danger">Xóa đối tượng</button><p><button id="route" hidden>Bám đường bằng OSRM</button></p></div></aside>
+</div><footer><span id="status" role="status">Sẵn sàng</span><span id="coords"></span></footer>
+<dialog id="videoDialog" aria-labelledby="videoTitle">
+<h2 id="videoTitle">Tạo video bản đồ</h2>
+<p class="muted" id="videoCamera"></p>
+<label for="videoRenderer">Chế độ bản đồ</label><select id="videoRenderer"><option value="terrain">Địa hình 3D</option><option value="perspective">Phối cảnh</option></select>
+<label for="videoRatio">Khung hình</label>
+<select id="videoRatio"><option value="tall">Dọc 9:16 · 720 × 1280</option><option value="wide">Ngang 16:9 · 1280 × 720</option><option value="square">Vuông 1:1 · 720 × 720</option></select>
+<label for="videoDuration">Thời lượng</label>
+<select id="videoDuration"><option value="8">8 giây</option><option value="12" selected>12 giây</option><option value="20">20 giây</option></select>
+<label><input id="videoOverview" type="checkbox" checked> Mở đầu bằng toàn cảnh khu vực</label>
+<p id="videoMessage" class="muted" role="status"></p>
+<progress id="videoProgress" max="1" value="0" hidden aria-label="Tiến độ xuất video"></progress>
+<div class="row"><button id="videoCancel">Đóng</button><button id="videoStart" class="accent">Xuất video</button></div>
+</dialog>
+<script src="./video-export.js"></script><script src="./terrain.js"></script><script src="./video-terrain.js"></script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+if(!window.L){$('hint').textContent='Không tải được thư viện bản đồ. Kiểm tra kết nối Internet rồi tải lại trang.';throw new Error('Leaflet unavailable')}
+const home=[10.7624,106.6927], labels={line:'Tuyến đường',area:'Vùng khoanh',marker:'Địa điểm',label:'Nhãn'};
+const map=L.map('map',{doubleClickZoom:false,maxZoom:19}).setView(home,15);
+const bases={
+ street:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}),
+ satellite:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:18,maxZoom:19,attribution:'Tiles © Esri, Maxar, Earthstar Geographics and the GIS User Community'})
+};
+Object.values(bases).forEach(base=>base.on('tileerror',()=>message('Một số ô bản đồ chưa tải được',true)));
+const objects=L.layerGroup().addTo(map), handles=L.layerGroup().addTo(map), draftLayer=L.layerGroup().addTo(map);
+let items=[],keys=[],history=[],selected=null,mode='select',points=[],playing=false,playback=0;
+function message(text,error=false){$('status').textContent=text;$('status').style.color=error?'#ffafab':''}
+function snapshot(){history.push(JSON.stringify({items,keys}));if(history.length>50)history.shift()}
+function changeBase(value){Object.values(bases).forEach(base=>base.remove());bases[value].addTo(map);$('base').value=value}
+changeBase('street');
+function saveLocal(){try{localStorage.setItem('studio-ban-do-v1',JSON.stringify({items,keys,view:view(),base:$('base').value}))}catch(e){}}
+function view(){const c=map.getCenter();return {center:[c.lat,c.lng],zoom:map.getZoom()}}
+function pick(id){selected=id;render()}
+function labelNode(value){const node=document.createElement('span');node.textContent=value;return node}
+function render(){
+ objects.clearLayers();handles.clearLayers();$('layers').replaceChildren();
+ if(!items.length){const p=document.createElement('p');p.className='muted';p.textContent='Chưa có đối tượng';$('layers').append(p)}
+ const current=items.find(item=>item.id===selected);
+ for(const item of items){
+  const style={color:item.color,weight:item.width,fillOpacity:.22,bubblingMouseEvents:false,interactive:mode==='select'};
+  const icon=L.divIcon({className:'pin',iconSize:[15,15]});
+  let layer;
+  if(item.type==='area')layer=L.polygon(item.points,style);
+  else if(item.type==='line')layer=L.polyline(item.points,style);
+  else layer=L.marker(item.points[0],{icon,interactive:mode==='select'});
+  objects.addLayer(layer);
+  if(item.neon&&layer instanceof L.Path){
+   layer.getElement().style.filter='drop-shadow(0 0 '+Math.round(item.glow/2)+'px '+item.color+')';
+  }
+  if(item.type==='marker'||item.type==='label')layer.getElement().style.backgroundColor=item.color;
+  if(item.showName||item.type==='label')layer.bindTooltip(labelNode(item.name),{permanent:true,direction:'top',className:'tag',offset:[0,-7]});
+  layer.on('click',()=>pick(item.id));
+  const button=document.createElement('button');button.className='layer'+(item===current?' active':'');button.textContent=item.name||labels[item.type];button.title=button.textContent;button.onclick=()=>{setMode('select');pick(item.id)};$('layers').append(button);
+ }
+ $('detail').hidden=!current;$('empty').hidden=!!current;
+ if(current){
+  $('name').value=current.name;$('color').value=current.color;$('width').value=current.width;$('showName').checked=current.showName;$('widthField').hidden=['marker','label'].includes(current.type);$('showName').disabled=current.type==='label';
+  $('route').hidden=current.type!=='line';
+  $('neonFields').hidden=!['line','area'].includes(current.type);
+  $('neon').checked=!!current.neon;
+  $('glow').value=current.glow??10;
+  $('glowField').hidden=!current.neon;
+  if(mode==='select')current.points.forEach((p,index)=>{
+   if(index!==current.points.length-1&&index%Math.max(1,Math.ceil(current.points.length/24))!==0)return;
+   const vertex=L.marker(p,{draggable:true,icon:L.divIcon({className:'pin',iconSize:[10,10]})}).addTo(handles);
+   vertex.getElement().style.backgroundColor='white';
+   vertex.on('dragend',()=>{snapshot();const point=vertex.getLatLng();current.points[index]=[point.lat,point.lng];render()});
+  });
+ }
+ $('undo').disabled=!history.length;
+ $('play').disabled=keys.length<2;
+ $('clearKeys').disabled=!keys.length;
+ $('play').textContent=playing?'Dừng':'Phát thử';
+ $('keyList').textContent=keys.length?keys.length+' góc nhìn đã lưu':'Lưu từ hai góc để xem camera di chuyển.';
+ saveLocal();
+ refreshTerrain(items);
+}
+function setMode(value){
+ mode=value;points=[];drawDraft();
+ document.querySelectorAll('[data-mode]').forEach(b=>{b.classList.toggle('active',b.dataset.mode===mode);b.setAttribute('aria-pressed',String(b.dataset.mode===mode))});
+ $('hint').textContent=mode==='select'?'Kéo để di chuyển bản đồ · Cuộn để thu phóng':mode==='line'||mode==='area'?'Bấm từng điểm trên bản đồ rồi chọn Hoàn tất':'Bấm vị trí muốn đặt trên bản đồ';
+ map.getContainer().style.cursor=mode==='select'?'':'crosshair';render();
+}
+function drawDraft(){
+ draftLayer.clearLayers();points.forEach(p=>L.circleMarker(p,{radius:4,color:'#d6ff8e',interactive:false}).addTo(draftLayer));
+ if(points.length>1)L.polyline(points,{color:'#d6ff8e',dashArray:'5 5',interactive:false}).addTo(draftLayer);
+ $('finish').hidden=points.length===0;$('complete').disabled=points.length<(mode==='area'?3:2);
+}
+function add(type,positions){
+ snapshot();const id=Date.now()+'-'+Math.random().toString(36).slice(2);
+ items.push({id,type,points:positions,name:labels[type]+' '+(items.length+1),color:'#a4ed57',width:4,neon:false,glow:10,showName:type==='marker'||type==='label'});
+ selected=id;setMode('select');if(type==='label'||type==='marker'){$('name').focus();$('name').select()}
+}
+map.on('click',e=>{
+ const p=[e.latlng.lat,e.latlng.lng];
+ if(mode==='select')pick(null);
+ else if(mode==='marker'||mode==='label')add(mode,[p]);
+ else{points.push(p);drawDraft()}
+});
+map.on('moveend',saveLocal);
+map.on('mousemove',e=>{$('coords').textContent=e.latlng.lat.toFixed(5)+', '+e.latlng.lng.toFixed(5)});
+$('tools').onclick=e=>{const button=e.target.closest('[data-mode]');if(button)setMode(button.dataset.mode)};
+$('cancel').onclick=()=>setMode('select');
+$('complete').onclick=()=>{if(!$('complete').disabled)add(mode,[...points])};
+$('base').onchange=e=>{changeBase(e.target.value);saveLocal()};
+$('home').onclick=()=>map.setView(home,15);
+function edit(field,value){const item=items.find(item=>item.id===selected);if(!item||item[field]===value)return;snapshot();item[field]=value;render()}
+$('name').onchange=e=>edit('name',e.target.value.trim());
+$('name').onkeydown=e=>{if(e.key==='Enter')e.target.blur()};
+$('color').onchange=e=>edit('color',e.target.value);
+$('width').onchange=e=>edit('width',Number(e.target.value));
+$('neon').onchange=e=>edit('neon',e.target.checked);
+$('glow').onchange=e=>edit('glow',Number(e.target.value));
+$('showName').onchange=e=>edit('showName',e.target.checked);
+$('remove').onclick=()=>{snapshot();items=items.filter(item=>item.id!==selected);pick(null)};
+$('route').onclick=async()=>{
+ const line=items.find(item=>item.id===selected&&item.type==='line');
+ if(!line)return;
+ if(line.points.length>25){message('Hãy vẽ tuyến với tối đa 25 điểm dẫn đường.',true);return}
+ const before=JSON.stringify(line.points);
+ const coordinates=line.points.map(([lat,lng])=>lng.toFixed(6)+','+lat.toFixed(6)).join(';');
+ $('route').disabled=true;
+ message('Đang tìm tuyến ô tô qua các điểm đã chọn…');
+ try{
+  const response=await fetch('https://routing.openstreetmap.de/routed-car/route/v1/driving/'+coordinates+'?overview=full&geometries=geojson',{signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw new Error();
+  const data=await response.json();
+  const route=data.routes?.[0];
+  if(data.code!=='Ok'||!route?.geometry?.coordinates?.length)throw new Error();
+  if(!items.includes(line)||JSON.stringify(line.points)!==before){message('Tuyến đã thay đổi trong lúc tìm đường.',true);return}
+  snapshot();
+  line.points=route.geometry.coordinates.map(([lng,lat])=>[lat,lng]);
+  render();
+  message('Đã bám đường · '+(route.distance/1000).toFixed(2)+' km');
+ }catch(error){message('OSRM chưa tìm được tuyến. Hãy thử đặt các điểm gần đường ô tô.',true)}
+ finally{$('route').disabled=false}
+};
+$('undo').onclick=()=>{if(history.length){const previous=JSON.parse(history.pop());items=previous.items;keys=previous.keys;pick(null)}};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')setMode('select');if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!/INPUT|TEXTAREA/.test(e.target.tagName)){e.preventDefault();$('undo').click()}});
+$('capture').onclick=()=>{snapshot();keys.push(terrainView()??view());render();message('Đã lưu góc nhìn')};
+$('clearKeys').onclick=()=>{snapshot();keys=[];render()};
+$('play').onclick=async()=>{
+ if(playing){playback++;playing=false;map.stop();render();return}
+ const frames=keys.slice();const token=++playback;
+ playing=true;render();map.setView(frames[0].center,frames[0].zoom,{animate:false});
+ for(const frame of frames.slice(1)){
+  if(token!==playback)return;
+  map.flyTo(frame.center,frame.zoom,{duration:2.5});await new Promise(resolve=>setTimeout(resolve,2800));
+ }
+ if(token===playback){playing=false;render()}
+};
+function download(data,filename,type){
+ const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type}));const link=document.createElement('a');link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('save').onclick=()=>download({version:1,items,keys,view:view(),base:$('base').value},'du-an-ban-do.json','application/json');
+$('export').onclick=()=>{
+ const features=items.map(item=>{
+  const coords=item.points.map(([lat,lng])=>[lng,lat]);let geometry;
+  if(item.type==='area')geometry={type:'Polygon',coordinates:[[...coords,coords[0]]]};
+  else if(item.type==='line')geometry={type:'LineString',coordinates:coords};
+  else geometry={type:'Point',coordinates:coords[0]};
+  return {type:'Feature',geometry,properties:{name:item.name,color:item.color,width:item.width,neon:item.neon,glow:item.glow,showName:item.showName,kind:item.type}};
+ });
+ download({type:'FeatureCollection',features},'ban-do.geojson','application/geo+json');
+};
+function validPoint(p){return Array.isArray(p)&&p.length===2&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180}
+function validView(v){return v&&validPoint(v.center)&&Number.isFinite(v.zoom)&&v.zoom>=0&&v.zoom<=19}
+function cleanItems(entries){
+ if(!Array.isArray(entries))throw new Error();
+ return entries.map((item,i)=>{
+  if(!item||!Object.hasOwn(labels,item.type)||!Array.isArray(item.points)||!item.points.every(validPoint))throw new Error();
+  if(item.type==='area'?item.points.length<3:item.type==='line'?item.points.length<2:item.points.length!==1)throw new Error();
+  return {id:'item-'+i,type:item.type,points:item.points,name:typeof item.name==='string'?item.name.slice(0,100):labels[item.type],color:/^#[a-f0-9]{6}$/i.test(item.color)?item.color:'#a4ed57',width:Number.isFinite(item.width)?Math.max(1,Math.min(12,item.width)):4,neon:item.neon===true,glow:Number.isFinite(item.glow)?Math.max(3,Math.min(24,item.glow)):10,showName:!!item.showName};
+ });
+}
+function fromGeoJSON(data){
+ const entries=data.type==='FeatureCollection'?data.features:[data];
+ return entries.map(feature=>{
+  const geometry=feature.type==='Feature'?feature.geometry:feature;
+  const properties=feature.properties||{};
+  const flip=p=>[p[1],p[0]];
+  let type,positions;
+  if(geometry.type==='Point'){type=properties.kind==='label'?'label':'marker';positions=[flip(geometry.coordinates)]}
+  else if(geometry.type==='LineString'){type='line';positions=geometry.coordinates.map(flip)}
+  else if(geometry.type==='Polygon'&&geometry.coordinates.length===1){type='area';positions=geometry.coordinates[0].map(flip);if(String(positions[0])===String(positions.at(-1)))positions.pop()}
+  else throw new Error();
+  return {type,points:positions,name:properties.name,color:properties.color,width:properties.width,neon:properties.neon,glow:properties.glow,showName:properties.showName??type==='marker'};
+ });
+}
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+ const file=e.target.files[0];e.target.value='';if(!file)return;
+ try{
+  const data=JSON.parse(await file.text()), project=Array.isArray(data.items);
+  const loaded=cleanItems(project?data.items:fromGeoJSON(data));
+  snapshot();items=loaded;keys=project&&Array.isArray(data.keys)?data.keys.filter(validView):[];
+  selected=null;setMode('select');
+  if(project&&Object.hasOwn(bases,data.base))changeBase(data.base);
+  if(project&&validView(data.view))map.setView(data.view.center,data.view.zoom);
+  else if(items.length)map.fitBounds(L.latLngBounds(items.flatMap(item=>item.points)),{padding:[35,35],maxZoom:17});
+  saveLocal();message('Đã mở '+file.name);
+ }catch(error){message('Tệp không hợp lệ. GeoJSON hỗ trợ điểm, tuyến và vùng một vòng.',true)}
+};
+try{
+ const saved=JSON.parse(localStorage.getItem('studio-ban-do-v1'));
+ if(saved){items=cleanItems(saved.items);keys=Array.isArray(saved.keys)?saved.keys.filter(validView):[];if(Object.hasOwn(bases,saved.base))changeBase(saved.base);if(validView(saved.view))map.setView(saved.view.center,saved.view.zoom)}
+}catch(e){}
+setMode('select');
+$('openTerrain').onclick=()=>{
+ const current=terrainView()??view();
+ try{
+  if(terrainView())return;
+  openTerrain(current,items);
+  message('Bản đồ 3D · Giữ chuột phải và kéo để xoay hoặc nghiêng');
+ }catch(error){message(error.message,true)}
+};
+$('closeTerrain').onclick=()=>{
+ const camera=closeTerrain();
+ if(camera)map.setView([camera.center.lat,camera.center.lng],camera.zoom);
+};
+$('resetTerrain').onclick=resetTerrain;
+$('overviewTerrain').onclick=overviewTerrain;
+$('openVideoStudio').onclick=()=>{
+ try{
+  sessionStorage.setItem('studio-video-project-v1',JSON.stringify({items,view:terrainView()??view()}));
+  location.assign('./');
+ }catch(error){message('Không lưu được dữ liệu để mở studio video. Hãy thử giảm số đối tượng.',true)}
+};
+const videoDialog=$('videoDialog');
+let videoJob;
+$('video').onclick=()=>{
+ $('videoCamera').textContent=keys.length>=2
+  ? 'Video đi qua '+keys.length+' góc nhìn đã lưu.'
+  : 'Camera tự thu vào khu vực đã vẽ. Nếu bản đồ trống, camera thu vào tâm khung hình hiện tại.';
+ $('videoMessage').textContent='Vệ tinh Esri · WebM không âm thanh. Giữ tab mở trong lúc xuất.';
+ $('videoProgress').hidden=true;
+ videoDialog.showModal();
+};
+$('videoCancel').onclick=()=>{
+ if(videoJob){videoJob.abort();return}
+ videoDialog.close();
+};
+videoDialog.addEventListener('cancel',event=>{
+ if(videoJob){event.preventDefault();videoJob.abort()}
+});
+$('videoStart').onclick=async()=>{
+ const job=new AbortController();
+ videoJob=job;
+ $('videoStart').disabled=true;
+ $('videoCancel').textContent='Hủy';
+ $('videoProgress').hidden=false;
+ $('videoProgress').value=0;
+ try{
+  const exporter=$('videoRenderer').value==='terrain'?exportTerrainVideo:exportMapVideo;
+  const {blob,extension}=await exporter({
+   map, views:keys, items, base:'satellite', ratio:$('videoRatio').value,
+   seconds:Number($('videoDuration').value), overview:$('videoOverview').checked, signal:job.signal,
+   onProgress:(value,status)=>{$('videoProgress').value=value;$('videoMessage').textContent=status}
+  });
+  const url=URL.createObjectURL(blob);
+  const link=document.createElement('a');
+  link.href=url;link.download='studio-ban-do.'+extension;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  $('videoMessage').textContent='Đã tạo studio-ban-do.'+extension;
+ }catch(error){
+  $('videoMessage').textContent=job.signal.aborted?'Đã hủy xuất video.':error.message;
+ }finally{
+  videoJob=null;
+  $('videoStart').disabled=false;
+  $('videoCancel').textContent='Đóng';
+  $('videoProgress').hidden=true;
+ }
+};
+</script></body></html>
