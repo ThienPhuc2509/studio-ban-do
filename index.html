@@ -149,6 +149,12 @@
       </span>
     </div>
 
+    <label class="mx-4 my-2 block text-xs text-slate-300">Phiên bản bản đồ
+      <select id="mapEdition" class="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-sm text-white">
+        <option value="satellite">Vệ tinh nguyên bản</option>
+        <option value="tech">Cầu Ông Lãnh · Chuyển đổi số</option>
+      </select>
+    </label>
     <a href="./map-editor.html" class="mx-4 my-2 py-2 text-sm text-orange-200 underline">Trình vẽ chi tiết · GeoJSON</a>
     <p id="editorTransferStatus" role="status" class="mx-4 text-xs text-slate-300"></p>
     <!-- Khu vực cấu hình cuộn được -->
@@ -2254,6 +2260,60 @@
     // =========================================================================
     // 8. VÒNG LẶP RENDER CHÍNH (60FPS)
     // =========================================================================
+    const editionControl = document.getElementById('mapEdition');
+    editionControl.value = new URL(location.href).searchParams.get('theme') === 'tech' ? 'tech' : 'satellite';
+    editionControl.addEventListener('change', () => {
+      const url = new URL(location.href);
+      if (editionControl.value === 'tech') url.searchParams.set('theme','tech');
+      else url.searchParams.delete('theme');
+      history.replaceState(history.state,'',url);
+    });
+
+    let techPattern;
+    function drawTechSurround(W,H) {
+      if (editionControl.value !== 'tech' || state.coords.length < 3) return;
+      if (!techPattern) {
+        const tile = document.createElement('canvas');
+        tile.width = tile.height = 128;
+        const pen = tile.getContext('2d');
+        pen.strokeStyle = 'rgba(55,224,246,.32)';
+        pen.fillStyle = '#4cd9e6';
+        pen.lineWidth = 1;
+        for (const [x,y,len] of [[0,24,24],[48,80,18],[80,40,12]]) {
+          pen.beginPath();
+          pen.moveTo(x,y);
+          pen.lineTo(x+len,y);
+          pen.lineTo(x+len+12,y-12);
+          pen.stroke();
+          pen.beginPath();
+          pen.arc(x+len+12,y-12,1.6,0,2*Math.PI);
+          pen.fill();
+        }
+        techPattern = ctx.createPattern(tile,'repeat');
+      }
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0,0,W,H);
+      state.coords.forEach(([lng,lat],i) => {
+        const pt = projectToCanvas(lng,lat);
+        if (i === 0) ctx.moveTo(pt.x,pt.y);
+        else ctx.lineTo(pt.x,pt.y);
+      });
+      ctx.closePath();
+      ctx.clip('evenodd');
+      const tint = ctx.createLinearGradient(0,H,W,0);
+      tint.addColorStop(0,'rgba(14,26,87,.83)');
+      tint.addColorStop(.6,'rgba(3,54,85,.74)');
+      tint.addColorStop(1,'rgba(0,93,110,.68)');
+      ctx.fillStyle = tint;
+      ctx.fillRect(0,0,W,H);
+      const scale = Math.min(W,H)/720;
+      ctx.scale(scale,scale);
+      ctx.fillStyle = techPattern;
+      ctx.fillRect(0,0,W/scale,H/scale);
+      ctx.restore();
+    }
+
     function drawStudioFrame(){
     if (gl && glCanvas) {
       const W = compositeCanvas.width;
@@ -2280,6 +2340,7 @@
       ctx.fillRect(0, 0, W, H);
 
       // 3. Lớp khu phố phụ KML (nếu có)
+      drawTechSurround(W,H);
       drawNeonBoundary(W, H, state.progress, neon);
       drawSubPolygons(scaleFactor);
 
